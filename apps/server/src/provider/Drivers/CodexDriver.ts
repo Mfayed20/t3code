@@ -33,6 +33,16 @@ import {
   CodexProviderCapabilities,
   type CodexAdapterDriverEnv,
 } from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
+import {
+  makeCodexCloudAdapterV2,
+  type CodexCloudAdapterEnv,
+} from "../cloud/CodexCloudAdapterV2.ts";
+import {
+  createCodexCloudEnvironmentGuidance,
+  listCodexCloudEnvironments,
+  makePassiveCloudEnvironmentCache,
+} from "../cloud/CloudEnvironmentDiscovery.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
@@ -165,6 +175,7 @@ function withCodexNativeLatestVersion(
 
 export type CodexDriverEnv =
   | CodexAdapterDriverEnv
+  | CodexCloudAdapterEnv
   | ProviderHost.ProviderHost
   | ChildProcessSpawner.ChildProcessSpawner
   | ResetCreditCoordinator.ResetCreditCoordinator
@@ -293,7 +304,10 @@ export const CodexDriver: ProviderDriver<
         Effect.map((capabilities) => withCodexNativeLatestVersion(capabilities, httpClient)),
       );
 
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const explicitEnvVarNames = new Set(
+      (environment ?? []).map((entry) => entry.name.toUpperCase()),
+    );
+    const localAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       checksVersionAtHandshake: true,
@@ -322,6 +336,39 @@ export const CodexDriver: ProviderDriver<
           },
         ),
     });
+    const cloudAdapter = yield* makeCodexCloudAdapterV2({
+      instanceId,
+      binaryPath: effectiveConfig.binaryPath,
+      environment: processEnv,
+      explicitEnvVarNames,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new ProviderDriverError({
+            driver: DRIVER_KIND,
+            instanceId,
+            detail: "Failed to build Codex cloud orchestration adapter.",
+            cause,
+          }),
+      ),
+    );
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localAdapter,
+      cloud: cloudAdapter,
+    });
+
+    // The auth.json directory. Auth overlays use effectiveHomePath; the continuation key would
+    // conflate them with shared homes.
+    const accountKey = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
+    const cloudEnvsCache = yield* makePassiveCloudEnvironmentCache();
+    const fetchCodexCloudEnvironments = listCodexCloudEnvironments({
+      codexHome: accountKey,
+      environment: processEnv,
+    }).pipe(
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, pathService),
+    );
 
     // Kick the TTL-gated manifest refresh in the background and classify with the in-memory
     // manifest, so a slow or hung fetch never delays the provider check.
@@ -336,6 +383,19 @@ export const CodexDriver: ProviderDriver<
           { concurrent: true },
         ),
       ),
+      Effect.flatMap((provider) => {
+        if (provider.auth.status !== "authenticated") {
+          return cloudEnvsCache.invalidate.pipe(Effect.as(provider));
+        }
+        const authKey = provider.auth.email ?? provider.auth.workspaceId ?? accountKey;
+        return cloudEnvsCache
+          .readCached(authKey)
+          .pipe(
+            Effect.map((cloudEnvironments) =>
+              cloudEnvironments !== undefined ? { ...provider, cloudEnvironments } : provider,
+            ),
+          );
+      }),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, pathService),
@@ -395,9 +455,6 @@ export const CodexDriver: ProviderDriver<
           }),
       ),
     );
-    // The auth.json directory. Auth overlays use effectiveHomePath; the continuation key would
-    // conflate them with shared homes.
-    const accountKey = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
     const auth = yield* makeCodexCliAuth({
       instanceId,
       credentialKey: `codex:${accountKey}`,
@@ -408,6 +465,7 @@ export const CodexDriver: ProviderDriver<
         environment: processEnv,
       },
       onChanged: codexHelper.invalidateAll.pipe(
+        Effect.andThen(cloudEnvsCache.invalidate),
         Effect.andThen(snapshot.refresh),
         Effect.ignoreCause({ log: true }),
       ),
@@ -544,6 +602,7 @@ export const CodexDriver: ProviderDriver<
         Stream.debounce(Duration.millis(250)),
         Stream.runForEach(() =>
           codexHelper.invalidateAll.pipe(
+            Effect.andThen(cloudEnvsCache.invalidate),
             Effect.andThen(snapshot.refresh),
             Effect.ignoreCause({ log: true }),
           ),
@@ -562,6 +621,23 @@ export const CodexDriver: ProviderDriver<
       snapshot,
       snapshotForCwd,
       consumeResetCredit,
+      cloudEnvironments: {
+        list: ({ refresh = false } = {}) =>
+          snapshot.getSnapshot.pipe(
+            Effect.flatMap((current) => {
+              const authKey =
+                current.auth.status === "authenticated"
+                  ? (current.auth.email ?? current.auth.workspaceId ?? accountKey)
+                  : undefined;
+              return cloudEnvsCache.refresh({
+                authKey,
+                force: refresh,
+                fetch: fetchCodexCloudEnvironments,
+              });
+            }),
+          ),
+        create: () => Effect.succeed(createCodexCloudEnvironmentGuidance(processEnv)),
+      },
       auth,
       invalidateCaches: codexHelper.invalidateAll,
       // On Windows the idle helper locks the executable the updater must replace.

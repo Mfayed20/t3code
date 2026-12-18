@@ -462,6 +462,8 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
     setDraftThreadContext(draftId, {
       environmentSelection: "auto",
       loadBalancedEnvironmentId: null,
+      cloudExecution: null,
+      cloudExecutionExplicit: true,
       branch: draft ? worktreeBase(draft) : null,
       worktreePath: null,
     });
@@ -485,6 +487,23 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       (env) => env.environmentId === nextEnvironmentId,
     );
     if (!target) return;
+    const hasPinnedCloudDefault = useComposerDraftStore.getState().pinnedCloudDefault !== null;
+    if (
+      (originalDraft.cloudExecution != null || hasPinnedCloudDefault) &&
+      target.environmentId === originalDraft.environmentId &&
+      (target.projectId === null || target.projectId === originalDraft.projectId)
+    ) {
+      environmentChangeRef.current?.controller.abort();
+      environmentChangeRef.current = null;
+      setBusyEnvironmentChange(null);
+      setDraftThreadContext(draftId, {
+        cloudExecution: null,
+        cloudExecutionExplicit: true,
+        environmentSelection: "manual",
+        loadBalancedEnvironmentId: null,
+      });
+      return;
+    }
     environmentChangeRef.current?.controller.abort();
     const request = {
       controller: new AbortController(),
@@ -584,6 +603,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           {
             environmentSelection: "manual",
             loadBalancedEnvironmentId: null,
+            cloudExecution: null,
             ...workspace,
             ...keptBase,
           },
@@ -593,6 +613,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           projectRef,
           environmentSelection: "manual",
           loadBalancedEnvironmentId: null,
+          cloudExecution: null,
           ...workspace,
           ...keptBase,
         });

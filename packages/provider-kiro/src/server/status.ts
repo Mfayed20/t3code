@@ -39,6 +39,18 @@ const KIRO_PRESENTATION = {
   displayName: "Kiro",
   showInteractionModeToggle: false,
   supportedRuntimeModes: KIRO_SUPPORTED_RUNTIME_MODES,
+  cloudCapabilities: {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "repo_slug",
+    supportsDefaultEnvironment: true,
+    supportsAccountEnvironmentSync: false,
+    supportsCreateEnvironment: false,
+    supportsRepoMatching: true,
+    supportsLiveSessionUrl: false,
+    supportsCancel: true,
+    supportsCreateConfig: false,
+  },
 } as const;
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({ optionDescriptors: [] });
 const KIRO_DEFAULT_MODEL_SLUG = "default";

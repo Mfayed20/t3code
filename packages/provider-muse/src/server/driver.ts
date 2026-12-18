@@ -47,6 +47,8 @@ import {
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
+import { makeMuseCloudAdapterV2 } from "./cloudAdapter.ts";
 
 const DRIVER_KIND = ProviderDriverKind.make("muse");
 const decodeMuseSettings = Schema.decodeSync(MuseSettings);
@@ -208,7 +210,7 @@ export const MuseDriver: ProviderDriver<
       ),
     );
     const modelCatalog = snapshot.getSnapshot.pipe(Effect.map((current) => current.models));
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const localAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(MuseProviderCapabilities),
@@ -233,6 +235,14 @@ export const MuseDriver: ProviderDriver<
               }),
             ),
         }),
+    });
+    const cloudAdapter = yield* makeMuseCloudAdapterV2({
+      instanceId,
+      environment: processEnvironment,
+    });
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localAdapter,
+      cloud: cloudAdapter,
     });
     const textGeneration = yield* makeLazyProviderTextGeneration({
       driver: DRIVER_KIND,

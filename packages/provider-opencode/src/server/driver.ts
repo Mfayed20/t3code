@@ -2,6 +2,7 @@ import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/sna
 import {
   ProviderDriverKind,
   settingsSecretLiteral,
+  type ServerProviderCloudCapabilities,
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { OpenCodeSettings } from "../settings.ts";
@@ -32,12 +33,14 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import type * as OpenCodeAdapter from "./adapter.ts";
 import { OpenCode2ProviderCapabilities, OpenCodeProviderCapabilities } from "./capabilities.ts";
+import { makeOpenCodeCloudAdapterV2 } from "./cloudAdapter.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
@@ -314,6 +317,21 @@ export const OpenCodeDriver: ProviderDriver<
       // The instance registry has already read a referenced password from its secret provider.
       serverPassword: settingsSecretLiteral(config.serverPassword),
     } satisfies OpenCodeSettings;
+    const serverUrl = effectiveConfig.serverUrl.trim();
+    const cloudCapabilities: ServerProviderCloudCapabilities = {
+      supported: true,
+      executionMode: "remote_server",
+      environmentIdKind: "remote_url",
+      supportsDefaultEnvironment: serverUrl.length > 0,
+      supportsAccountEnvironmentSync: false,
+      supportsCreateEnvironment: false,
+      supportsRepoMatching: false,
+      supportsLiveSessionUrl: true,
+      supportsCancel: true,
+      supportsCreateConfig: false,
+    };
+    const stampSnapshot: typeof stampIdentity = (draft) =>
+      stampIdentity({ ...draft, cloudCapabilities });
     const probeRuntime = (probeEnv: NodeJS.ProcessEnv) =>
       probeOpenCodeRuntime(effectiveConfig, probeEnv).pipe(
         Effect.provideService(HttpClient.HttpClient, httpClient),
@@ -325,7 +343,7 @@ export const OpenCodeDriver: ProviderDriver<
     // A mise shim cannot install OpenCode offline; a session or text generation the user started
     // may, so without a cached result it probes once online and caches what mise installed.
     const resolveRuntime =
-      effectiveConfig.serverUrl.trim().length > 0
+      serverUrl.length > 0
         ? runtimeProbe.get
         : runtimeProbe.lastSuccess.pipe(
             Effect.flatMap(
@@ -429,11 +447,20 @@ export const OpenCodeDriver: ProviderDriver<
           Effect.provideService(OpenCode2Server.OpenCode2Server, openCode2Server),
         ),
     });
-    const orchestrationAdapter = selectOpenCodeRuntimeAdapter({
+    const localOrchestrationAdapter = selectOpenCodeRuntimeAdapter({
       probe: runtimeProbe,
       resolve: resolveRuntime,
       v1: openCodeV1Adapter,
       v2: openCodeV2Adapter,
+    });
+    const cloudOrchestrationAdapter = yield* makeOpenCodeCloudAdapterV2({
+      instanceId,
+      defaultServerUrl: serverUrl,
+      defaultServerPassword: effectiveConfig.serverPassword,
+    });
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localOrchestrationAdapter,
+      cloud: cloudOrchestrationAdapter,
     });
     const catalogWatch = yield* makeOpenCode2CatalogWatch(processEnv);
     // An external server may not have the host's cwd; without a location it uses its own default.
@@ -682,7 +709,7 @@ export const OpenCodeDriver: ProviderDriver<
         usageLimits,
         ...(installedVersion === undefined ? {} : { installedVersion }),
       })),
-      Effect.map(stampIdentity),
+      Effect.map(stampSnapshot),
       Effect.provideService(OpenCodeServerOwner.OpenCodeServerOwner, serverOwner),
       Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
     );
@@ -762,7 +789,6 @@ export const OpenCodeDriver: ProviderDriver<
               .pipe(Effect.flatMap(loadWorkspaceInventory)),
           );
 
-    const serverUrl = effectiveConfig.serverUrl.trim();
     const afterUpdate =
       serverUrl.length > 0
         ? loadProviderModule(() => import("./v2/OpenCode2Service.ts")).pipe(
@@ -805,7 +831,7 @@ export const OpenCodeDriver: ProviderDriver<
         snapshot.status !== "ready" &&
         snapshot.auth.status === "unknown",
       initialSnapshot: (settings) =>
-        makePendingOpenCodeProvider(settings.provider).pipe(Effect.map(stampIdentity)),
+        makePendingOpenCodeProvider(settings.provider).pipe(Effect.map(stampSnapshot)),
       checkProvider,
       checkUsageLimits,
       recoverUsageOnInterval: true,

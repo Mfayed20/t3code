@@ -3,6 +3,7 @@ import {
   CustomModelSetting,
   makeBinaryPathSetting,
   makeProviderSettingsSchema,
+  ProviderCloudEnvironment,
   secretSetting,
   SettingsSecretValue,
   TrimmedString,
@@ -52,6 +53,9 @@ export const OpenCodeSettings = makeProviderSettingsSchema(
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
+    cloudEnvironments: Schema.optionalKey(Schema.Array(ProviderCloudEnvironment)).pipe(
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },

@@ -29,6 +29,16 @@ import {
   ClaudeProviderCapabilities,
   type ClaudeAdapterDriverEnv,
 } from "../../orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
+import {
+  makeClaudeCloudAdapterV2,
+  type ClaudeCloudAdapterEnv,
+} from "../cloud/ClaudeCloudAdapterV2.ts";
+import {
+  createClaudeCloudEnvironment,
+  listClaudeCloudEnvironments,
+  makePassiveCloudEnvironmentCache,
+} from "../cloud/CloudEnvironmentDiscovery.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
@@ -86,6 +96,7 @@ const withoutUsage = (capabilities: ClaudeCapabilitiesProbe): ClaudeCapabilities
 
 export type ClaudeDriverEnv =
   | ClaudeAdapterDriverEnv
+  | ClaudeCloudAdapterEnv
   | ProviderHost.ProviderHost
   | ChildProcessSpawner.ChildProcessSpawner
   | ResetCreditCoordinator.ResetCreditCoordinator
@@ -197,7 +208,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     // Retain reports until the registry subscribes; end its listener on teardown.
     const workspaceRescans = yield* Queue.unbounded<string, Cause.Done>();
     yield* Effect.addFinalizer(() => Queue.end(workspaceRescans));
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const explicitEnvVarNames = new Set(
+      (environment ?? []).map((entry) => entry.name.toUpperCase()),
+    );
+    const localAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       hasNeedsOwnTurn: true,
@@ -223,6 +237,26 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           },
         ),
     });
+    const cloudAdapter = yield* makeClaudeCloudAdapterV2({
+      instanceId,
+      binaryPath: effectiveConfig.binaryPath,
+      environment: processEnv,
+      explicitEnvVarNames,
+    }).pipe(
+      Effect.mapError(
+        (cause) =>
+          new ProviderDriverError({
+            driver: DRIVER_KIND,
+            instanceId,
+            detail: "Failed to build Claude cloud orchestration adapter.",
+            cause,
+          }),
+      ),
+    );
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localAdapter,
+      cloud: cloudAdapter,
+    });
     const textGeneration = yield* makeClaudeTextGeneration(
       effectiveConfig,
       processEnv,
@@ -239,6 +273,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     // Per-instance capabilities cache: keyed on binary + resolved HOME so
     // account-specific probes never share auth metadata across instances.
     // A transient miss may reuse the last account once, but its usage windows keep their age.
+    const cloudEnvsCache = yield* makePassiveCloudEnvironmentCache();
     const lastGoodCapabilities = yield* Ref.make<ClaudeCapabilitiesProbe | undefined>(undefined);
     const capabilitiesProbeCache = yield* Cache.makeWith(
       () =>
@@ -404,6 +439,38 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       Effect.provideService(Path.Path, path),
     );
 
+    const fetchClaudeCloudEnvironments = listClaudeCloudEnvironments({
+      configDir,
+      accountConfigPath,
+      environment: processEnv,
+    }).pipe(
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const checkProviderWithCloudEnvs = checkProvider.pipe(
+      Effect.flatMap((provider) => {
+        if (provider.auth.status !== "authenticated") {
+          return cloudEnvsCache.invalidate.pipe(Effect.as(provider));
+        }
+        const authKey =
+          provider.auth.workspaceId ??
+          provider.auth.email ??
+          (processEnv.CLAUDE_CODE_OAUTH_TOKEN
+            ? "oauth-env"
+            : processEnv.ANTHROPIC_API_KEY
+              ? "apikey-env"
+              : configDir);
+        return cloudEnvsCache
+          .readCached(authKey)
+          .pipe(
+            Effect.map((cloudEnvironments) =>
+              cloudEnvironments !== undefined ? { ...provider, cloudEnvironments } : provider,
+            ),
+          );
+      }),
+    );
+
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<ClaudeSettings>>({
       resolveMaintenance,
@@ -415,9 +482,11 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           Effect.flatMap((catalog) => makePendingClaudeProvider(settings.provider, catalog)),
           Effect.map(stampIdentity),
         ),
-      checkProvider,
+      checkProvider: checkProviderWithCloudEnvs,
       checkUsageLimits,
-      invalidateUsageCache: Cache.invalidateAll(capabilitiesProbeCache),
+      invalidateUsageCache: Cache.invalidateAll(capabilitiesProbeCache).pipe(
+        Effect.andThen(cloudEnvsCache.invalidate),
+      ),
       awaitEnrichmentOnRefresh: true,
       enrichSnapshot: ({ settings, snapshot, publishSnapshot }) =>
         resolveMaintenance().pipe(
@@ -452,6 +521,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       binaryPath: effectiveConfig.binaryPath,
       environment: yield* makeClaudeEnvironment(effectiveConfig, processEnv),
       onChanged: Cache.invalidateAll(capabilitiesProbeCache).pipe(
+        Effect.andThen(cloudEnvsCache.invalidate),
         Effect.andThen(snapshot.refresh),
         Effect.ignore,
       ),
@@ -537,7 +607,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       accentColor,
       enabled,
       snapshot,
-      invalidateCaches: Cache.invalidateAll(capabilitiesProbeCache),
+      invalidateCaches: Cache.invalidateAll(capabilitiesProbeCache).pipe(
+        Effect.andThen(cloudEnvsCache.invalidate),
+      ),
       workspaceRescans: Stream.fromQueue(workspaceRescans),
       // Unreadable settings report no limit; the thread's own notice covers a refused mode.
       runtimeModeLimitsForCwd: (cwd: string) =>
@@ -577,6 +649,56 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       textGeneration,
       investigatesCheckout: true,
       consumeResetCredit,
+      cloudEnvironments: {
+        list: ({ refresh = false } = {}) =>
+          snapshot.getSnapshot.pipe(
+            Effect.flatMap((current) => {
+              const authKey =
+                current.auth.status === "authenticated"
+                  ? (current.auth.workspaceId ??
+                    current.auth.email ??
+                    (processEnv.CLAUDE_CODE_OAUTH_TOKEN
+                      ? "oauth-env"
+                      : processEnv.ANTHROPIC_API_KEY
+                        ? "apikey-env"
+                        : configDir))
+                  : undefined;
+              return cloudEnvsCache.refresh({
+                authKey,
+                force: refresh,
+                fetch: fetchClaudeCloudEnvironments,
+              });
+            }),
+          ),
+        create: Effect.fn("ClaudeDriver.cloudEnvironmentsCreate")(function* (request) {
+          const current = yield* snapshot.getSnapshot;
+          const authKey =
+            current.auth.status === "authenticated"
+              ? (current.auth.workspaceId ??
+                current.auth.email ??
+                (processEnv.CLAUDE_CODE_OAUTH_TOKEN
+                  ? "oauth-env"
+                  : processEnv.ANTHROPIC_API_KEY
+                    ? "apikey-env"
+                    : configDir))
+              : undefined;
+          const created = yield* createClaudeCloudEnvironment({
+            instanceId,
+            configDir,
+            accountConfigPath,
+            environment: processEnv,
+            request,
+          }).pipe(
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, path),
+          );
+          if (created.environment) {
+            yield* cloudEnvsCache.recordCreated(authKey, created.environment);
+          }
+          return created;
+        }),
+      },
       auth,
     } satisfies ProviderInstance;
   }),

@@ -31,6 +31,30 @@
       "types": "./src/server/auth.ts",
       "import": "./src/server/auth.ts"
     },
+    "./server/cloud/cli": {
+      "types": "./src/server/cloud/cli.ts",
+      "import": "./src/server/cloud/cli.ts"
+    },
+    "./server/cloud/discovery": {
+      "types": "./src/server/cloud/discovery.ts",
+      "import": "./src/server/cloud/discovery.ts"
+    },
+    "./server/cloud/remoteRunner": {
+      "types": "./src/server/cloud/remoteRunner.ts",
+      "import": "./src/server/cloud/remoteRunner.ts"
+    },
+    "./server/cloud/routing": {
+      "types": "./src/server/cloud/routing.ts",
+      "import": "./src/server/cloud/routing.ts"
+    },
+    "./server/cloud/session": {
+      "types": "./src/server/cloud/session.ts",
+      "import": "./src/server/cloud/session.ts"
+    },
+    "./server/cloud/sse": {
+      "types": "./src/server/cloud/sse.ts",
+      "import": "./src/server/cloud/sse.ts"
+    },
     "./server/collectStreamText": {
       "types": "./src/server/collectStreamText.ts",
       "import": "./src/server/collectStreamText.ts"

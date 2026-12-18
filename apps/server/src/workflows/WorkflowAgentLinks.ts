@@ -234,6 +234,9 @@ export const make = Effect.gen(function* () {
         ...(input.launch?.workspace === undefined
           ? {}
           : { workspaceStrategy: input.launch.workspace }),
+        ...(input.launch?.cloudExecution === undefined
+          ? {}
+          : { cloudExecution: input.launch.cloudExecution }),
         message: input.prompt,
         ...outputSchema,
         clientRequestId: requestId,

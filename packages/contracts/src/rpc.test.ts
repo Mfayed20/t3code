@@ -3,6 +3,8 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
 import { AssetCreateUrlResult, AttachmentCreateUploadUrlResult } from "./assets.ts";
+import { AuthProvidersManageScope } from "./auth.ts";
+import { CLIENT_GUARDED_RPC_SCOPES, clientRpcRequiredScopes } from "./clientRpcPermissions.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS, WsRpcGroup } from "./rpc.ts";
 
@@ -78,5 +80,20 @@ describe("WebSocket RPC contracts", () => {
 
     expect(Exit.isSuccess(decode({ ...request, path: null }))).toBe(true);
     expect(Exit.isFailure(decode({ ...request, path: "/repo/.git/hooks" }))).toBe(true);
+  });
+
+  it("guards provider cloud environment list and create RPCs with AuthProvidersManageScope", () => {
+    expect(CLIENT_GUARDED_RPC_SCOPES[WS_METHODS.providerCloudEnvironmentsList]).toBe(
+      AuthProvidersManageScope,
+    );
+    expect(CLIENT_GUARDED_RPC_SCOPES[WS_METHODS.providerCloudEnvironmentsCreate]).toBe(
+      AuthProvidersManageScope,
+    );
+    expect(clientRpcRequiredScopes(WS_METHODS.providerCloudEnvironmentsList, undefined)).toEqual([
+      AuthProvidersManageScope,
+    ]);
+    expect(clientRpcRequiredScopes(WS_METHODS.providerCloudEnvironmentsCreate, undefined)).toEqual([
+      AuthProvidersManageScope,
+    ]);
   });
 });

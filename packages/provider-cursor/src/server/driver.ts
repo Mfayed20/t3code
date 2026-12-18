@@ -1,6 +1,8 @@
 import {
   ProviderDriverKind,
   ProviderSetupError,
+  type ServerProvider,
+  type ServerProviderCloudEnvironment,
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { CursorSettings } from "../settings.ts";
@@ -8,9 +10,12 @@ import type { SDKModel } from "@cursor/sdk";
 import * as Effect from "effect/Effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { cursorRateModel } from "./accountUsage.ts";
 import { readCursorUsageLimits } from "./usageLimits.ts";
 
@@ -20,8 +25,15 @@ import {
 } from "@t3tools/provider-core/server/lazyAdapter";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import {
+  dedupeCloudEnvironments,
+  makeCloudEnvironmentDiscoveryCache,
+} from "@t3tools/provider-core/server/cloud/discovery";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
 import type { CursorAdapterDriverEnv } from "./adapter.ts";
 import { CursorProviderCapabilities } from "./capabilities.ts";
+import { makeCursorCloudAdapterV2 } from "./cloudAdapter.ts";
+import { createCursorCloudEnvironment, listCursorCloudEnvironments } from "./cloudEnvironments.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { buildInitialCursorProviderSnapshot, checkCursorProviderStatus } from "./status.ts";
 import * as CursorSdkCatalog from "./CursorSdkCatalog.ts";
@@ -104,8 +116,21 @@ export const CursorDriver: ProviderDriver<
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const httpClient = yield* HttpClient.HttpClient;
+    const spawnerOption = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
     const sdkRunner = yield* CursorAgentSdk.CursorAgentSdkRunner;
     const processEnv = yield* mergeProviderInstanceEnvironment(environment);
+    const cloudEnvsCache = yield* makeCloudEnvironmentDiscoveryCache();
+    const cachedLiveCloudEnvsRef = yield* Ref.make<
+      | {
+          readonly authKey: string;
+          readonly environments: ReadonlyArray<ServerProviderCloudEnvironment>;
+        }
+      | undefined
+    >(undefined);
+    const invalidateCloudEnvs = Effect.all(
+      [cloudEnvsCache.invalidate, Ref.set(cachedLiveCloudEnvsRef, undefined)],
+      { discard: true },
+    );
     const continuationIdentity = defaultProviderContinuationIdentity({
       driverKind: DRIVER_KIND,
       instanceId,
@@ -118,6 +143,13 @@ export const CursorDriver: ProviderDriver<
       continuationGroupKey: continuationIdentity.continuationKey,
     });
     const effectiveConfig = { ...config, enabled } satisfies CursorSettings;
+    const configuredCloudEnvironments: ReadonlyArray<ServerProviderCloudEnvironment> = (
+      effectiveConfig.cloudEnvironments ?? []
+    ).map((env) => ({
+      id: env.environmentId,
+      name: env.label,
+      source: "settings" as const,
+    }));
     const credentials = yield* CursorCredentialStore.makeCursorCredentialStore(
       instanceId,
       path.join(
@@ -145,7 +177,8 @@ export const CursorDriver: ProviderDriver<
       store: credentials.store,
       credentialBinding: credentials.binding,
       onChanged: (signedIn): Effect.Effect<void, ProviderSetupError> =>
-        snapshot.refresh.pipe(
+        invalidateCloudEnvs.pipe(
+          Effect.andThen(snapshot.refresh),
           Effect.flatMap((provider) =>
             !signedIn || provider.auth.status === "authenticated"
               ? Effect.void
@@ -170,12 +203,30 @@ export const CursorDriver: ProviderDriver<
         },
       });
 
+    const resolveCloudAuthKey = (provider: ServerProvider): string | undefined =>
+      provider.auth.status === "authenticated"
+        ? (provider.auth.email ?? provider.auth.label ?? (auth.usesApiKey ? "api-key" : "browser"))
+        : undefined;
+
+    const fetchCursorCloudEnvironments = auth.readApiKey.pipe(
+      Effect.orElseSucceed(() => undefined),
+      Effect.flatMap((apiKey) =>
+        listCursorCloudEnvironments({
+          ...(apiKey !== undefined ? { apiKey } : {}),
+          ...(effectiveConfig.apiEndpoint !== undefined
+            ? { apiEndpoint: effectiveConfig.apiEndpoint }
+            : {}),
+        }),
+      ),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    );
+
     let catalogModels: ReadonlyArray<ServerProviderModel> = [];
     let catalogSdkModels: ReadonlyArray<SDKModel> = [];
     // The status check needs api.cursor.com, so a failure Cursor did not answer with a 4xx
     // (a network outage, timeout or 5xx) is retried soon, not after a full interval.
     let catalogRejected = false;
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const localOrchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(CursorProviderCapabilities),
@@ -215,6 +266,17 @@ export const CursorDriver: ProviderDriver<
               ),
           }),
         ),
+    });
+    const cloudOrchestrationAdapter = yield* makeCursorCloudAdapterV2({
+      instanceId,
+      ...(effectiveConfig.apiEndpoint !== undefined
+        ? { apiEndpoint: effectiveConfig.apiEndpoint }
+        : {}),
+      readApiKey: auth.readApiKey,
+    });
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localOrchestrationAdapter,
+      cloud: cloudOrchestrationAdapter,
     });
     const textGeneration = yield* makeLazyProviderTextGeneration({
       driver: DRIVER_KIND,
@@ -270,6 +332,24 @@ export const CursorDriver: ProviderDriver<
           }
         }),
       ),
+      Effect.flatMap((provider) => {
+        if (!(
+          effectiveConfig.enabled &&
+          provider.status === "ready" &&
+          provider.auth.status === "authenticated"
+        )) {
+          return invalidateCloudEnvs.pipe(Effect.as(provider));
+        }
+        const authKey = resolveCloudAuthKey(provider);
+        // Passive health snapshots must never trigger live cloud network probes; read cached + configured entries only.
+        return Ref.get(cachedLiveCloudEnvsRef).pipe(
+          Effect.map((cached) => {
+            const liveEnvs = authKey && cached?.authKey === authKey ? cached.environments : [];
+            const merged = dedupeCloudEnvironments([...liveEnvs, ...configuredCloudEnvironments]);
+            return merged.length > 0 ? { ...provider, cloudEnvironments: merged } : provider;
+          }),
+        );
+      }),
       Effect.provideServiceEffect(
         CursorSdkCatalog.CursorSdkCatalog,
         Effect.map(CursorSdkCatalog.CursorSdkCatalog, (catalog) =>
@@ -315,6 +395,7 @@ export const CursorDriver: ProviderDriver<
         buildInitialCursorProviderSnapshot(settings.provider).pipe(Effect.map(stampSnapshot)),
       checkProvider,
       checkUsageLimits,
+      invalidateUsageCache: invalidateCloudEnvs,
       retryCheckSoon: (provider) =>
         provider.enabled &&
         provider.status === "error" &&
@@ -362,6 +443,61 @@ export const CursorDriver: ProviderDriver<
             ]).pipe(Effect.map(([machineSnapshot, skills]) => ({ ...machineSnapshot, skills }))),
       orchestrationAdapter,
       textGeneration,
+      invalidateCaches: invalidateCloudEnvs,
+      cloudEnvironments: {
+        list: ({ refresh = false } = {}) =>
+          snapshot.getSnapshot.pipe(
+            Effect.flatMap((current) => {
+              const authKey = resolveCloudAuthKey(current);
+              return cloudEnvsCache
+                .refresh({
+                  authKey,
+                  force: refresh,
+                  fetch: fetchCursorCloudEnvironments,
+                })
+                .pipe(
+                  Effect.tap((result) =>
+                    Ref.set(
+                      cachedLiveCloudEnvsRef,
+                      authKey ? { authKey, environments: result.environments } : undefined,
+                    ),
+                  ),
+                );
+            }),
+          ),
+        create: Effect.fn("CursorDriver.cloudEnvironmentsCreate")(function* (request) {
+          const current = yield* snapshot.getSnapshot;
+          const authKey = resolveCloudAuthKey(current);
+          const apiKey = yield* auth.readApiKey.pipe(Effect.orElseSucceed(() => undefined));
+          const createEffect = createCursorCloudEnvironment({
+            ...(apiKey !== undefined ? { apiKey } : {}),
+            ...(effectiveConfig.apiEndpoint !== undefined
+              ? { apiEndpoint: effectiveConfig.apiEndpoint }
+              : {}),
+            request,
+          }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+          const created = yield* Option.isSome(spawnerOption)
+            ? createEffect.pipe(
+                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawnerOption.value),
+              )
+            : createEffect;
+          if (created.environment) {
+            const createdEnv = created.environment;
+            yield* cloudEnvsCache.recordCreated(authKey, createdEnv);
+            if (authKey) {
+              yield* Ref.update(cachedLiveCloudEnvsRef, (existingCache) => {
+                const existing =
+                  existingCache?.authKey === authKey ? existingCache.environments : [];
+                return {
+                  authKey,
+                  environments: dedupeCloudEnvironments([createdEnv, ...existing]),
+                };
+              });
+            }
+          }
+          return created;
+        }),
+      },
     } satisfies ProviderInstance;
   }),
 };

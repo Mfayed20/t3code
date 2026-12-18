@@ -63,6 +63,7 @@ export type ComposerCommandItem =
       command: ServerProviderSlashCommand;
       label: string;
       description: string;
+      localOnly?: boolean;
     }
   | {
       id: string;
@@ -123,6 +124,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   isLoading: boolean;
   triggerKind: ComposerTriggerKind | null;
   emptyStateText?: string;
+  isCloudExecution?: boolean;
   activeItemId: string | null;
   onHighlightedItemChange: (itemId: string | null) => void;
   onSelect: (item: ComposerCommandItem) => void;
@@ -253,6 +255,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                   item={item}
                   triggerKind={props.triggerKind}
                   resolvedTheme={props.resolvedTheme}
+                  isCloudExecution={props.isCloudExecution === true}
                   isActive={props.activeItemId === item.id}
                   descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
                   onDescriptionDismissedChange={setDescriptionDismissed}
@@ -290,12 +293,14 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   item: ComposerCommandItem;
   triggerKind: ComposerTriggerKind | null;
   resolvedTheme: "light" | "dark";
+  isCloudExecution: boolean;
   isActive: boolean;
   descriptionDismissed: boolean;
   onDescriptionDismissedChange: (dismissed: boolean) => void;
   onPointerHighlight: (itemId: string) => void;
   onSelect: (item: ComposerCommandItem) => void;
 }) {
+  const gt = useGT();
   const m = useMessages();
   const skillSourceKind =
     props.item.type === "skill" ? resolveProviderSkillSourceKind(props.item.skill) : null;
@@ -400,11 +405,24 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           </TooltipTrigger>
           <TooltipPopup>{props.item.description}</TooltipPopup>
         </Tooltip>
+        {props.item.type === "provider-slash-command" && props.item.localOnly === true ? (
+          <Badge className="ms-auto" variant="outline" size="sm">
+            {gt`Local only`}
+          </Badge>
+        ) : null}
         {skillSourceKind ? (
-          <SkillSourceBadge
-            kind={skillSourceKind}
-            showSkillSuffix={props.triggerKind === "skill"}
-          />
+          <span className="ms-auto flex shrink-0 items-center gap-1">
+            {props.isCloudExecution ? (
+              <Badge variant="info" size="sm">
+                <EnvironmentMachineIcon kind="cloud" aria-hidden="true" />
+                {gt`Synced to Cloud`}
+              </Badge>
+            ) : null}
+            <SkillSourceBadge
+              kind={skillSourceKind}
+              showSkillSuffix={props.triggerKind === "skill"}
+            />
+          </span>
         ) : null}
       </span>
     </CommandItem>
@@ -467,7 +485,7 @@ function SkillSourceBadge(props: { kind: ProviderSkillSourceKind; showSkillSuffi
   const Icon = SKILL_SOURCE_ICON_BY_KIND[props.kind];
   const labels = SKILL_SOURCE_LABEL_BY_KIND[props.kind];
   return (
-    <Badge className="ms-auto" variant="secondary">
+    <Badge variant="secondary">
       <Icon aria-hidden="true" className="text-current" />
       {m(props.showSkillSuffix ? labels.skillLabel : labels.label)}
     </Badge>

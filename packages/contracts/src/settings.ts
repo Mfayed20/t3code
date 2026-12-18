@@ -772,6 +772,13 @@ export function makeProviderSettingsSchema<const Fields extends Schema.Struct.Fi
   );
 }
 
+export const ProviderCloudEnvironment = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  environmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+});
+export type ProviderCloudEnvironment = typeof ProviderCloudEnvironment.Type;
+
 export const CodexSettings = makeProviderSettingsSchema(
   {
     setupMode: Schema.optionalKey(Schema.Literals(["managed", "existing"])).pipe(
@@ -817,6 +824,9 @@ export const CodexSettings = makeProviderSettingsSchema(
         title: "Launch arguments",
         description: "Additional CLI arguments passed to codex app-server on session start.",
       }),
+    ),
+    cloudEnvironments: Schema.optionalKey(Schema.Array(ProviderCloudEnvironment)).pipe(
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
@@ -872,6 +882,9 @@ export const ClaudeSettings = makeProviderSettingsSchema(
           "Custom Claude home and config directory. Keeps .claude.json and .claude separate.",
         providerSettingsForm: { placeholder: "~/.claude", clearWhenEmpty: "omit" },
       }),
+    ),
+    cloudEnvironments: Schema.optionalKey(Schema.Array(ProviderCloudEnvironment)).pipe(
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
@@ -1002,6 +1015,12 @@ export const AntigravitySettings = makeProviderSettingsSchema(
         description: "Custom ACP executable. Leave empty to select automatically.",
         providerSettingsForm: { placeholder: "Automatic", clearWhenEmpty: "persist" },
       }),
+    ),
+    cloudBinaryPath: makeBinaryPathSetting("agy").pipe(
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
+    cloudEnvironments: Schema.optionalKey(Schema.Array(ProviderCloudEnvironment)).pipe(
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),

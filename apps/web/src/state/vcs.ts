@@ -39,6 +39,18 @@ export const chatGitStatusAtom = Atom.family((status: ReturnType<typeof vcsEnvir
 );
 export const NO_CHAT_GIT_STATUS_ATOM: ReturnType<typeof chatGitStatusAtom> = Atom.make(null);
 
+/** Minimal remote ahead/upstream status used for Local-to-Cloud Git sync warnings. */
+export const chatGitRemoteSyncAtom = Atom.family(
+  (status: ReturnType<typeof vcsEnvironment.status>) =>
+    Atom.map(status, (result) => {
+      const data = AsyncResult.getOrElse(result, () => null);
+      if (data === null) return null;
+      return { aheadCount: data.aheadCount, hasUpstream: data.hasUpstream };
+    }).pipe(Atom.withEquality(Equal.equals)),
+);
+export const NO_CHAT_GIT_REMOTE_SYNC_ATOM: ReturnType<typeof chatGitRemoteSyncAtom> =
+  Atom.make(null);
+
 /**
  * Refreshes a checkout's status when the user comes back to the window, where
  * edits made in another app or terminal may be waiting.

@@ -1,5 +1,5 @@
 import * as ProviderRegistry from "../ProviderRegistry.ts";
-import type { ServerProvider } from "@t3tools/contracts";
+import { ProviderSetupError, type ServerProvider } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -25,6 +25,22 @@ const makeProviderRegistryMock = (
   getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
     Effect.succeed(makeManualOnlyProviderMaintenanceCapabilities({ provider, packageName: null })),
   setProviderMaintenanceActionState: () => Effect.succeed(providers),
+  listCloudEnvironments: (input) =>
+    Effect.fail(
+      new ProviderSetupError({
+        instanceId: input.instanceId,
+        operation: "cloud-environments-list",
+        detail: "This provider does not support cloud environment discovery.",
+      }),
+    ),
+  createCloudEnvironment: (input) =>
+    Effect.fail(
+      new ProviderSetupError({
+        instanceId: input.instanceId,
+        operation: "cloud-environments-create",
+        detail: "This provider does not support creating cloud environments.",
+      }),
+    ),
   streamChanges: Stream.empty,
 });
 

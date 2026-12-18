@@ -12,6 +12,7 @@ import {
   type RuntimeModeOption,
 } from "./ComposerFooterControls";
 import {
+  type CloudExecutionMode,
   type EnvironmentId,
   type ModelSelection,
   type ProviderDriverKind,
@@ -32,6 +33,39 @@ import {
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 
+const CLOUD_UNSUPPORTED_OPTION_IDS = new Set<string>(["ultracode"]);
+const REMOTE_SSH_UNSUPPORTED_OPTION_IDS = new Set<string>([
+  "ultracode",
+  "serviceTier",
+  "fastMode",
+  "contextWindow",
+]);
+
+function filterModelsForCloudOptions(
+  models: ServerProvider["models"],
+  isCloudExecution: boolean,
+  cloudExecutionMode: CloudExecutionMode | undefined,
+): ServerProvider["models"] {
+  if (!isCloudExecution) return models;
+  const blocked =
+    cloudExecutionMode === "remote_ssh"
+      ? REMOTE_SSH_UNSUPPORTED_OPTION_IDS
+      : CLOUD_UNSUPPORTED_OPTION_IDS;
+  return models.map((model) => {
+    const descriptors = model.capabilities?.optionDescriptors;
+    if (!descriptors || !descriptors.some((descriptor) => blocked.has(descriptor.id))) {
+      return model;
+    }
+    return {
+      ...model,
+      capabilities: {
+        ...model.capabilities,
+        optionDescriptors: descriptors.filter((descriptor) => !blocked.has(descriptor.id)),
+      },
+    };
+  });
+}
+
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and
  * permissions), mode controls and the overflow menu for blocks that do not fit. Rendered in the
@@ -50,6 +84,8 @@ export function ComposerControlsBar(props: {
   selectedInstanceId: ProviderInstanceId;
   selectedModel: string;
   selectedProviderModels: ServerProvider["models"];
+  isCloudExecution?: boolean;
+  cloudExecutionMode?: CloudExecutionMode | undefined;
   composerModelOptions: ReturnType<typeof useComposerProviderModel>["composerModelOptions"];
   reportedModelSelection: ChatComposerProps["reportedModelSelection"];
   promptUltrathink: PromptUltrathink;
@@ -98,6 +134,8 @@ export function ComposerControlsBar(props: {
     selectedInstanceId,
     selectedModel,
     selectedProviderModels,
+    isCloudExecution = false,
+    cloudExecutionMode,
     composerModelOptions,
     reportedModelSelection,
     promptUltrathink,
@@ -152,6 +190,11 @@ export function ComposerControlsBar(props: {
   const m = useMessages();
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
+  const effectiveProviderModels = filterModelsForCloudOptions(
+    selectedProviderModels,
+    isCloudExecution,
+    cloudExecutionMode,
+  );
   const traitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
@@ -160,7 +203,7 @@ export function ComposerControlsBar(props: {
       : {}),
     ...(routeKind === "draft" && draftId ? { draftId } : {}),
     model: selectedModel,
-    models: selectedProviderModels,
+    models: effectiveProviderModels,
     modelOptions: composerModelOptions?.[selectedInstanceId],
     reportedModelSelection,
     promptUltrathink,

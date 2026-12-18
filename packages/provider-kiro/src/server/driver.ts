@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -27,6 +28,7 @@ import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textG
 import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
 import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import type { KiroAdapterDriverEnv } from "./adapter.ts";
+import { makeKiroCloudAdapterV2 } from "./cloudAdapter.ts";
 import { KiroProviderCapabilities } from "./constants.ts";
 import {
   buildInitialKiroProviderSnapshot,
@@ -132,7 +134,7 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
     );
 
     // "Kiro default" selects the default the snapshot read from Kiro's model list.
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const localOrchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(KiroProviderCapabilities),
@@ -149,6 +151,17 @@ export const KiroDriver: ProviderDriver<KiroSettings, KiroDriverEnv> = {
           enabled,
           config: effectiveConfig,
         }),
+    });
+
+    const cloudOrchestrationAdapter = yield* makeKiroCloudAdapterV2({
+      instanceId,
+      binaryPath: effectiveConfig.binaryPath,
+      environment: processEnv,
+    });
+
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localOrchestrationAdapter,
+      cloud: cloudOrchestrationAdapter,
     });
 
     return {

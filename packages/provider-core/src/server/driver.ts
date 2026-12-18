@@ -6,6 +6,9 @@ import type {
   AcpRegistryOperationError,
   AcpRegistrySetProviderInput,
   ProviderDriverKind,
+  ProviderCloudEnvironmentsCreateInput,
+  ProviderCloudEnvironmentsCreateResult,
+  ProviderCloudEnvironmentsListResult,
   ResolvedProviderInstanceEnvironment,
   ProviderInstanceId,
   ProviderRuntimeModeLimit,
@@ -73,6 +76,14 @@ export interface ProviderInstance {
   readonly consumeResetCredit?: (
     creditId: string | undefined,
   ) => Effect.Effect<ProviderConsumeResetCreditOutcome, ProviderDriverError>;
+  readonly cloudEnvironments?: {
+    readonly list: (options?: {
+      readonly refresh?: boolean;
+    }) => Effect.Effect<ProviderCloudEnvironmentsListResult, ProviderDriverError>;
+    readonly create?: (
+      input: Omit<ProviderCloudEnvironmentsCreateInput, "instanceId">,
+    ) => Effect.Effect<ProviderCloudEnvironmentsCreateResult, ProviderDriverError>;
+  };
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapter["Service"];
   readonly textGeneration: ProviderTextGeneration;
   /** Its text generation can investigate a checkout read-only, which review guides need. */

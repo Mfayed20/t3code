@@ -71,7 +71,9 @@ import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { UsageAccessReads } from "../usage/UsageAccessReads";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
+import { ProviderCloudEnvironmentsSection } from "./ProviderCloudEnvironmentsSection";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
+import { supportsCloudExecution } from "@t3tools/client-runtime/cloud-environments";
 import { readCodexSetupMode } from "./CodexSetupSection.logic";
 import {
   type CustomModelSave,
@@ -1543,6 +1545,23 @@ export function ProviderInstanceCard({
         >
           {runtimeFields}
         </SettingsSection>
+      ) : null}
+
+      {driverOption !== undefined && supportsCloudExecution(liveProvider?.cloudCapabilities) ? (
+        <ProviderCloudEnvironmentsSection
+          key={instanceId}
+          environmentId={environmentId}
+          instanceId={instanceId}
+          driver={instance.driver}
+          displayName={displayName}
+          config={instance.config}
+          cloudCapabilities={liveProvider?.cloudCapabilities}
+          syncedEnvironments={liveProvider?.cloudEnvironments}
+          documentationUrl={liveProvider?.setup?.documentationUrl}
+          readOnly={readOnly}
+          canWriteSettings={canWriteSettings}
+          onUpdateConfig={updateConfig}
+        />
       ) : null}
 
       <SettingsSection

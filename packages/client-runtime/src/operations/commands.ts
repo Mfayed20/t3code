@@ -27,6 +27,7 @@ import {
   type RunId,
   type RuntimeMode,
   type RuntimeRequestId,
+  type ThreadCloudExecution,
   type ThreadGroup,
   type ThreadId,
   type ThreadToolOverrides,
@@ -107,6 +108,7 @@ export interface CreateThreadInput extends CommandMetadata {
   readonly interactionMode: ProviderInteractionMode;
   readonly branch: string | null;
   readonly worktreePath: string | null;
+  readonly cloudExecution?: ThreadCloudExecution;
 }
 
 export interface ThreadCommandInput extends CommandMetadata {
@@ -162,6 +164,10 @@ export interface UpdateThreadMetadataInput extends ThreadCommandInput {
   readonly modelSelection?: ModelSelection;
   readonly branch?: string | null;
   readonly worktreePath?: string | null;
+  readonly cloudExecution?: ThreadCloudExecution | null;
+  readonly cloudHandoffOrigin?:
+    | import("@t3tools/contracts").OrchestrationV2CloudHandoffOrigin
+    | null;
   readonly regenerateTitle?: boolean;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly expectedEmpty?: boolean;
@@ -197,6 +203,7 @@ interface StartThreadBootstrap {
     readonly createdAt: string;
     /** The group the new thread starts in. */
     readonly group?: ThreadGroup;
+    readonly cloudExecution?: ThreadCloudExecution;
   };
   /**
    * Avoids a round trip to fetch thread metadata when preparing a worktree for a loaded thread.
@@ -230,6 +237,7 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
     readonly idleCompaction?: import("@t3tools/contracts").OrchestrationV2IdleCompaction;
   };
   readonly modelSelection?: ModelSelection;
+  readonly cloudExecution?: ThreadCloudExecution | null;
   readonly titleSeed?: string;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -589,6 +597,7 @@ export const createThread = Effect.fn("EnvironmentCommands.createThread")(functi
     interactionMode: input.interactionMode,
     branch: input.branch,
     worktreePath: input.worktreePath,
+    ...(input.cloudExecution === undefined ? {} : { cloudExecution: input.cloudExecution }),
   });
 });
 
@@ -797,6 +806,8 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
       input.title !== undefined ||
       input.branch !== undefined ||
       input.worktreePath !== undefined ||
+      input.cloudHandoffOrigin !== undefined ||
+      (input.cloudExecution !== undefined && input.modelSelection === undefined) ||
       input.regenerateTitle !== undefined ||
       input.linkedPullRequest !== undefined ||
       input.limitRecovery !== undefined
@@ -809,6 +820,12 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.branch === undefined ? {} : { branch: input.branch }),
         ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }),
+        ...(input.cloudExecution !== undefined && input.modelSelection === undefined
+          ? { cloudExecution: input.cloudExecution }
+          : {}),
+        ...(input.cloudHandoffOrigin === undefined
+          ? {}
+          : { cloudHandoffOrigin: input.cloudHandoffOrigin }),
         ...(input.expectedEmpty === true ? { expectedEmpty: true } : {}),
         ...(input.regenerateTitle === undefined ? {} : { regenerateTitle: input.regenerateTitle }),
         ...(input.linkedPullRequest === undefined
@@ -822,6 +839,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
         commandId: result === null ? commandId : CommandId.make(`${commandId}:model-selection`),
         threadId: input.threadId,
         modelSelection: input.modelSelection,
+        ...(input.cloudExecution === undefined ? {} : { cloudExecution: input.cloudExecution }),
       });
     }
     return result ?? { sequence: 0 };
@@ -945,6 +963,9 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       interactionMode: input.interactionMode,
       workspaceStrategy,
       ...(bootstrap?.group === undefined ? {} : { group: bootstrap.group }),
+      ...(bootstrap?.cloudExecution === undefined
+        ? {}
+        : { cloudExecution: bootstrap.cloudExecution }),
       initialMessage: {
         messageId: input.message.messageId,
         text: input.message.text,
@@ -981,6 +1002,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
         attachments,
         ...(input.titleSeed === undefined ? {} : { titleSeed: input.titleSeed }),
         ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
+        ...(input.cloudExecution === undefined ? {} : { cloudExecution: input.cloudExecution }),
         ...(input.sourceProposedPlan === undefined
           ? {}
           : { sourcePlanRef: input.sourceProposedPlan }),
@@ -1012,6 +1034,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       attachments,
       ...(input.titleSeed === undefined ? {} : { titleSeed: input.titleSeed }),
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
+      ...(input.cloudExecution === undefined ? {} : { cloudExecution: input.cloudExecution }),
       ...(input.sourceProposedPlan === undefined
         ? {}
         : { sourcePlanRef: input.sourceProposedPlan }),

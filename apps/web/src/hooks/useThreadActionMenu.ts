@@ -156,6 +156,7 @@ export function useThreadActionMenu(input: {
         canFind: onFind !== undefined,
         // With Labs off, an open window still offers its way back.
         canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+        canOpenInNewTab: !threadPopoutsSupported,
         isPoppedOut: wasPoppedOut,
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),

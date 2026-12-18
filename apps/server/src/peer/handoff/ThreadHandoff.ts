@@ -1,18 +1,26 @@
 import {
   CommandId,
   type EnvironmentId,
+  GitRefName,
   isMovedThreadId,
   linkOriginIsFenced,
   MessageId,
   ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES,
+  normalizeThreadCloudExecution,
   type OrchestratorMcpFailure,
   ThreadHandoffError,
   type OrchestrationV2AppThread,
+  type OrchestrationV2CloudHandoffOrigin,
   type OrchestrationV2ThreadHandoff,
   type OrchestratorMcpImportedMessage,
   type ProjectId,
   type RuntimeMode,
+  type ServerProvider,
+  threadCloudExecutionsEqual,
   type ThreadGroup,
+  type ThreadHandoffCloudTarget,
+  type ThreadHandoffGitSyncMode,
+  type ThreadHandoffLocalGitState,
   type ThreadHandoffOption,
   type ThreadHandoffProjectChoice,
   type ThreadId,
@@ -27,29 +35,44 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
+import * as GitWorkflowService from "../../git/GitWorkflowService.ts";
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import { AttachmentToolkit } from "../../mcp/toolkits/attachment/tools.ts";
 import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
+import * as ThreadImportService from "../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityResolver.ts";
+import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import { forkParked } from "../../serverActivation.ts";
+import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import * as TaskFolders from "../../workspace/TaskFolders.ts";
 import { projectFolders } from "../../workspace/WorkspaceFolders.ts";
 import * as PeerForwarding from "../PeerForwarding.ts";
 import * as PeerLinks from "../PeerLinks.ts";
 import * as HandoffGit from "./HandoffGit.ts";
 import * as HandoffScratch from "./HandoffScratch.ts";
+import {
+  listCloudAndLocalOptions,
+  pullCloudBranchIntoLocalWorktree,
+  readLocalGitState,
+  resolveCloudTargetLabel,
+  resolveLocalRuntimeModeForCloudPull,
+  resolveTargetModelSelection,
+  resolveThreadCloudBranch,
+} from "./ThreadHandoffCloud.ts";
 
 /** What the thread there starts with, unless the move names its own. */
 const DEFAULT_CONTINUATION =
@@ -58,22 +81,25 @@ const DEFAULT_CONTINUATION =
 const LFS_DOWNLOAD_GUIDANCE =
   "Tell the user the files are still pointers. Download only from an LFS endpoint already trusted on this machine. If the endpoint is unverified, ask the user to approve it first. A moved .lfsconfig is not a trusted source.";
 
+const decodeGitRefNameOption = Schema.decodeUnknownOption(GitRefName);
+
 type HandoffState = OrchestrationV2ThreadHandoff["state"];
 
 /**
- * Moves a thread to a linked environment with its conversation and files. One copy stays
- * live: this one takes no turns while moving and only reads once moved; a failed move releases
- * it. An agent can only ask, with a card in its thread: the user accepts it and picks the
- * machine. Accepted mid-turn, it waits for the turn to end, and a message before then cancels.
+ * Moves a thread to a linked environment, Cloud environment, or back to this device.
+ * One copy stays live; a failed move releases this one, and agent requests need user approval.
  */
 export class ThreadHandoff extends Context.Service<
   ThreadHandoff,
   {
-    /** Where the thread can go: linked environments that can accept the move. */
-    readonly options: (
-      threadId: ThreadId,
-    ) => Effect.Effect<
-      { readonly options: ReadonlyArray<ThreadHandoffOption>; readonly scratch: boolean },
+    /** Where the thread can go: linked machines, Cloud environments, or Local on this device. */
+    readonly options: (threadId: ThreadId) => Effect.Effect<
+      {
+        readonly options: ReadonlyArray<ThreadHandoffOption>;
+        readonly scratch: boolean;
+        readonly localGitState?: ThreadHandoffLocalGitState;
+        readonly cloudBranch?: typeof GitRefName.Type;
+      },
       ThreadHandoffError
     >;
     /**
@@ -92,15 +118,17 @@ export class ThreadHandoff extends Context.Service<
       ThreadHandoffError
     >;
     /**
-     * Moves `threadId` to `environmentId`, for its user. With `turnItemId` it accepts that
-     * request, and while the asking turn still runs the thread moves once it ends. Returns the
-     * state the move is in.
+     * Moves `threadId` to `environmentId` (or a Cloud/Local target on this server), for its user.
      */
     readonly start: (input: {
       readonly threadId: ThreadId;
       readonly environmentId: EnvironmentId;
       readonly projectId?: ProjectId | undefined;
       readonly turnItemId?: TurnItemId | undefined;
+      readonly cloudTarget?: ThreadHandoffCloudTarget | undefined;
+      readonly gitSyncMode?: ThreadHandoffGitSyncMode | undefined;
+      readonly pullCloudBranch?: boolean | undefined;
+      readonly cloudBranch?: typeof GitRefName.Type | undefined;
     }) => Effect.Effect<OrchestrationV2ThreadHandoff, ThreadHandoffError>;
     /**
      * Declines the request `turnItemId`, cancels a move still waiting for its turn to end, or
@@ -210,9 +238,37 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
-  const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
-    Effect.flatMap((environment) => environment.getEnvironmentId),
+  const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
+  const hereId = yield* serverEnvironment.getEnvironmentId;
+  const hereLabel = serverEnvironment.getDescriptor
+    ? yield* serverEnvironment.getDescriptor.pipe(
+        Effect.map((descriptor) => descriptor.label),
+        Effect.orElseSucceed(() => "This device"),
+      )
+    : "This device";
+  const threadImports = Option.getOrUndefined(
+    yield* Effect.serviceOption(ThreadImportService.ThreadImportService),
   );
+  const providerRegistry = Option.getOrUndefined(
+    yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry),
+  );
+  const serverSettings = Option.getOrUndefined(
+    yield* Effect.serviceOption(ServerSettings.ServerSettingsService),
+  );
+  const gitWorkflow = Option.getOrUndefined(
+    yield* Effect.serviceOption(GitWorkflowService.GitWorkflowService),
+  );
+  const gitVcsDriver = Option.getOrUndefined(
+    yield* Effect.serviceOption(GitVcsDriver.GitVcsDriver),
+  );
+
+  const resolveCloudBranch = (thread: OrchestrationV2AppThread) =>
+    threads.getThreadRecords(thread.id, ["providerThreads"], { messageRoles: [] }).pipe(
+      Effect.map((records) =>
+        resolveThreadCloudBranch({ thread, providerThreads: records.providerThreads }),
+      ),
+      Effect.orElseSucceed(() => resolveThreadCloudBranch({ thread, providerThreads: [] })),
+    );
 
   /** The thread's agent, acting on its own behalf there through the link. */
   const scopeFor = (thread: {
@@ -634,6 +690,190 @@ const make = Effect.gen(function* () {
     if (uncertain) recovering.set(threadId, handoff.handoffId);
     const scope = scopeFor(thread);
     const result = yield* Effect.gen(function* () {
+      if (handoff.cloudTarget !== undefined) {
+        if (threadImports === undefined) {
+          return yield* new ThreadHandoffError({
+            reason: "failed",
+            message: "Thread import service is unavailable.",
+          });
+        }
+        const project = yield* projects.getById(thread.projectId).pipe(
+          Effect.map(Option.getOrUndefined),
+          Effect.orElseSucceed(() => undefined),
+        );
+        const cwd = thread.worktreePath ?? project?.workspaceRoot;
+        const target = handoff.cloudTarget;
+        const isMovingFromCloud =
+          normalizeThreadCloudExecution(thread.cloudExecution) !== undefined;
+        const isMovingToCloud = target.cloudExecution !== null;
+        const localGit =
+          !isMovingFromCloud && isMovingToCloud
+            ? yield* readLocalGitState({ cwd, gitVcsDriver })
+            : undefined;
+        const hasPendingLocalWork =
+          localGit !== undefined &&
+          localGit.isRepo &&
+          (localGit.hasUncommittedChanges || localGit.aheadCount > 0 || !localGit.hasUpstream);
+        const shouldPushLocal =
+          handoff.gitSyncMode === "commit_push" || handoff.gitSyncMode === "push";
+        const skippedLocalGitSync =
+          !isMovingFromCloud && isMovingToCloud && hasPendingLocalWork && !shouldPushLocal;
+        if (
+          !isMovingFromCloud &&
+          isMovingToCloud &&
+          shouldPushLocal &&
+          handoff.confirmingImport !== true
+        ) {
+          if (cwd === undefined) {
+            return yield* new ThreadHandoffError({
+              reason: "refused",
+              message: "This thread has no local folder to push from.",
+            });
+          }
+          if (gitWorkflow === undefined) {
+            return yield* new ThreadHandoffError({
+              reason: "failed",
+              message: "Git workflow service is unavailable.",
+            });
+          }
+          yield* gitWorkflow
+            .runStackedAction({
+              actionId: `handoff:${handoff.handoffId}:git-sync`,
+              cwd,
+              action: handoff.gitSyncMode === "commit_push" ? "commit_push" : "push",
+              ...(localGit?.branch ? { expectedBranch: localGit.branch } : {}),
+              threadId: thread.id,
+              projectId: thread.projectId,
+            })
+            .pipe(
+              Effect.mapError(
+                (error) =>
+                  new ThreadHandoffError({
+                    reason: "failed",
+                    message: error.message,
+                    cause: error,
+                  }),
+              ),
+            );
+        }
+        const subagents = yield* subagentsOf(threadId);
+        const messages = yield* conversation(threadId, subagentReports(subagents, []));
+        const targetCloud = normalizeThreadCloudExecution(target.cloudExecution);
+        const existingCloudBranch = isMovingFromCloud
+          ? (handoff.cloudBranch ?? (yield* resolveCloudBranch(thread)))
+          : undefined;
+        const pushedOrLocalBranch = Option.getOrUndefined(
+          decodeGitRefNameOption(localGit?.branch ?? thread.branch ?? undefined),
+        );
+        const destinationCloudBranch = isMovingToCloud
+          ? (existingCloudBranch ?? pushedOrLocalBranch)
+          : undefined;
+        const cloudHandoffOrigin: OrchestrationV2CloudHandoffOrigin | undefined =
+          skippedLocalGitSync
+            ? {
+                sourceThreadId: thread.id,
+                skippedLocalGitSync: true,
+                ...(cwd !== undefined ? { sourceCwd: cwd } : {}),
+                ...(pushedOrLocalBranch !== undefined ? { sourceBranch: pushedOrLocalBranch } : {}),
+              }
+            : undefined;
+        const settings = serverSettings
+          ? yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => undefined))
+          : undefined;
+        const pullResult =
+          isMovingFromCloud &&
+          !isMovingToCloud &&
+          handoff.pullCloudBranch === true &&
+          existingCloudBranch !== undefined &&
+          project !== undefined &&
+          handoff.confirmingImport !== true
+            ? yield* pullCloudBranchIntoLocalWorktree({
+                gitWorkflow,
+                repoRoot: project.workspaceRoot,
+                cloudBranch: existingCloudBranch,
+                handoffId: handoff.handoffId,
+              })
+            : undefined;
+        const pullNotice =
+          pullResult !== undefined && !pullResult.pulled ? ` ${pullResult.notice}` : "";
+        const defaultContinuationPrompt =
+          targetCloud !== undefined
+            ? skippedLocalGitSync
+              ? "This thread was moved from a local workspace to Cloud execution without pushing recent local Git changes. Continue with the conversation context here."
+              : destinationCloudBranch !== undefined
+                ? `This thread was moved to Cloud execution with its conversation and pushed Git branch "${destinationCloudBranch}". Continue where it left off.`
+                : "This thread was moved to Cloud execution with its conversation and latest pushed Git branch. Continue where it left off."
+            : pullResult?.pulled === true
+              ? `This thread was pulled from Cloud execution into a local worktree on branch "${pullResult.branchName}" with its conversation context. Continue where it left off.`
+              : `This thread was moved from Cloud execution back to this device with its conversation context.${pullNotice} Continue where it left off.`;
+        const continuationPrompt = handoff.continuationPrompt ?? defaultContinuationPrompt;
+        const modelSelection = yield* resolveTargetModelSelection({
+          thread,
+          target,
+          providerRegistry,
+        });
+        const runtimeMode: RuntimeMode = isMovingToCloud
+          ? "full-access"
+          : isMovingFromCloud
+            ? resolveLocalRuntimeModeForCloudPull(settings, thread.projectId)
+            : thread.runtimeMode;
+        if (handoff.confirmingImport !== true) {
+          yield* setHandoff(
+            threadId,
+            "departing",
+            {
+              ...handoff,
+              confirmingImport: true,
+            },
+            "confirming-import",
+          ).pipe(
+            Effect.tap(() => Effect.sync(() => recovering.set(threadId, handoff.handoffId))),
+            Effect.uninterruptible,
+          );
+        }
+        const imported = yield* threadImports
+          .importThread({
+            source: {
+              environmentId: hereId,
+              threadId,
+              handoffId: handoff.handoffId,
+            },
+            projectId: thread.projectId,
+            title: thread.title,
+            modelSelection,
+            runtimeMode,
+            interactionMode: thread.interactionMode,
+            linkOrigin: undefined,
+            ...(destinationCloudBranch === undefined ? {} : { branch: destinationCloudBranch }),
+            ...(targetCloud === undefined ? {} : { cloudExecution: targetCloud }),
+            ...(cloudHandoffOrigin === undefined ? {} : { cloudHandoffOrigin }),
+            ...(pullResult?.pulled === true
+              ? { workspace: () => Effect.succeed(pullResult.workspace) }
+              : {}),
+            ...(thread.group == null ? {} : { group: thread.group }),
+            messages,
+            continuationPrompt: continuationPrompt.slice(0, 120_000),
+          })
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new ThreadHandoffError({
+                  reason: "failed",
+                  message: cause.message,
+                  cause,
+                }),
+            ),
+          );
+        return {
+          ...imported,
+          ...(skippedLocalGitSync ? { skippedLocalGitSync: true } : {}),
+          ...(isMovingToCloud && cwd !== undefined ? { sourceCwd: cwd } : {}),
+          ...(isMovingToCloud && pushedOrLocalBranch !== undefined
+            ? { sourceBranch: pushedOrLocalBranch }
+            : {}),
+        };
+      }
+      const isMovingFromCloud = normalizeThreadCloudExecution(thread.cloudExecution) !== undefined;
       const projectId =
         handoff.sentScratch !== undefined
           ? undefined
@@ -644,11 +884,12 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => undefined),
       );
       const cwd = thread.worktreePath ?? project?.workspaceRoot;
-      // The other repositories the thread works in: its task folder's worktrees, or the
-      // project's folders when it runs in the project folder itself. A retry confirming an
-      // import skips them: the attempt that sent it already found them clean.
+      // Cloud threads never pack this host's unrelated local workspaceRoot checkout.
       const taskFolder =
-        projectId === undefined || thread.worktreePath === null || handoff.confirmingImport === true
+        isMovingFromCloud ||
+        projectId === undefined ||
+        thread.worktreePath === null ||
+        handoff.confirmingImport === true
           ? null
           : yield* taskFolders
               .find(thread.worktreePath)
@@ -658,7 +899,7 @@ const make = Effect.gen(function* () {
                 ),
               );
       const trackedFolders =
-        projectId === undefined || handoff.confirmingImport === true
+        isMovingFromCloud || projectId === undefined || handoff.confirmingImport === true
           ? []
           : taskFolder !== null
             ? taskFolder.repositories.map(({ worktreePath, name }) => ({
@@ -686,27 +927,31 @@ const make = Effect.gen(function* () {
       );
       const subagents = yield* subagentsOf(threadId);
       const checkouts = new Map<string, string>();
-      for (const { child } of subagents.listed.toReversed()) {
-        if (
-          child?.worktreePath != null &&
-          child.worktreePath !== cwd &&
-          !checkouts.has(child.worktreePath)
-        ) {
-          checkouts.set(
-            child.worktreePath,
-            movedBranch(handoff.handoffId, checkouts.size, child.branch),
-          );
+      if (!isMovingFromCloud) {
+        for (const { child } of subagents.listed.toReversed()) {
+          if (
+            child?.worktreePath != null &&
+            child.worktreePath !== cwd &&
+            !checkouts.has(child.worktreePath)
+          ) {
+            checkouts.set(
+              child.worktreePath,
+              movedBranch(handoff.handoffId, checkouts.size, child.branch),
+            );
+          }
         }
       }
-      const requested = [
-        ...(thread.movedSubagentBranches ?? []).map((branch) => ({ branch })),
-        ...[...checkouts].map(([cwd, branch]) => ({ cwd, branch })),
-      ];
+      const requested = isMovingFromCloud
+        ? []
+        : [
+            ...(thread.movedSubagentBranches ?? []).map((branch) => ({ branch })),
+            ...[...checkouts].map(([cwd, branch]) => ({ cwd, branch })),
+          ];
       // A retry still confirms the import it sent when the checkout is gone since.
       const orSentBundle = <E>(error: E) =>
         handoff.sentBundle === undefined ? Effect.fail(error) : Effect.undefined;
       let scratch = handoff.sentScratch;
-      if (projectId === undefined && scratch === undefined) {
+      if (!isMovingFromCloud && projectId === undefined && scratch === undefined) {
         if (!project) {
           return yield* new ThreadHandoffError({
             reason: "refused",
@@ -724,7 +969,7 @@ const make = Effect.gen(function* () {
         scratch = yield* upload(scope, handoff.environmentId, archive);
       }
       const packed =
-        projectId === undefined || cwd === undefined
+        isMovingFromCloud || projectId === undefined || cwd === undefined
           ? undefined
           : yield* git
               .pack({
@@ -753,21 +998,40 @@ const make = Effect.gen(function* () {
               })),
               Effect.catch(orSentBundle),
             );
-      const bundle = uploaded ?? handoff.sentBundle;
+      const bundle = isMovingFromCloud ? undefined : (uploaded ?? handoff.sentBundle);
       const extras = packed?.extras ?? [];
       const subagentBranches = extras.flatMap(({ branch, commit }) =>
         commit === null ? [] : [{ branch, commit }],
       );
+      const remoteCloudBranch = isMovingFromCloud
+        ? (handoff.cloudBranch ?? (yield* resolveCloudBranch(thread)))
+        : undefined;
+      const shouldPullCloudBranchOnPeer =
+        isMovingFromCloud && remoteCloudBranch !== undefined && handoff.pullCloudBranch !== false;
       const continuation =
         handoff.continuationPrompt ??
-        (bundle === undefined && scratch === undefined
-          ? "This thread was moved here with its conversation. Continue where it left off."
-          : DEFAULT_CONTINUATION);
+        (isMovingFromCloud
+          ? shouldPullCloudBranchOnPeer
+            ? `This thread was moved from Cloud execution with its conversation and remote branch "${remoteCloudBranch}". Continue where it left off.`
+            : "This thread was moved from Cloud execution with its conversation. Continue where it left off."
+          : bundle === undefined && scratch === undefined
+            ? "This thread was moved here with its conversation. Continue where it left off."
+            : DEFAULT_CONTINUATION);
       const lfsNotice = packed?.lfs
         ? ` Git LFS files in this checkout arrived as pointers. ${LFS_DOWNLOAD_GUIDANCE}`
         : extras.some((extra) => extra.commit !== null && extra.lfs)
           ? ` Some moved subagent branches contain Git LFS pointers. ${LFS_DOWNLOAD_GUIDANCE}`
           : "";
+      const peerSettings =
+        isMovingFromCloud && serverSettings
+          ? yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => undefined))
+          : undefined;
+      const peerRuntimeMode = yield* modeWithinLink(
+        handoff.environmentId,
+        isMovingFromCloud
+          ? resolveLocalRuntimeModeForCloudPull(peerSettings, thread.projectId)
+          : thread.runtimeMode,
+      );
       const importArgs = {
         source: {
           environmentId: hereId,
@@ -777,25 +1041,44 @@ const make = Effect.gen(function* () {
         ...(scratch === undefined ? { projectId } : { scratch }),
         title: thread.title,
         modelSelection: thread.modelSelection,
-        runtimeMode: yield* modeWithinLink(handoff.environmentId, thread.runtimeMode),
+        runtimeMode: peerRuntimeMode,
         interactionMode: thread.interactionMode,
+        ...(isMovingFromCloud && remoteCloudBranch !== undefined
+          ? { branch: remoteCloudBranch }
+          : {}),
+        ...(shouldPullCloudBranchOnPeer ? { pullCloudBranch: true } : {}),
         messages: yield* conversation(threadId, subagentReports(subagents, extras)),
         continuationPrompt: continuation.slice(0, 120_000 - lfsNotice.length) + lfsNotice,
         ...(subagentBranches.length === 0 ? {} : { subagentBranches }),
         ...(bundle === undefined ? {} : { bundle }),
       };
-      const importWith = (args: typeof importArgs & { readonly group?: ThreadGroup }) =>
+      const importWith = (
+        args: Omit<typeof importArgs, "pullCloudBranch"> & {
+          readonly pullCloudBranch?: boolean;
+          readonly group?: ThreadGroup;
+        },
+      ) =>
         forwarding.call(scope, ProjectToolkit.tools.t3_thread_import, handoff.environmentId, args);
+      const callWithCompat = (args: typeof importArgs & { readonly group?: ThreadGroup }) =>
+        importWith(args).pipe(
+          Effect.catchIf(
+            (error) => refusesArgument(error, "pullCloudBranch"),
+            () => {
+              const { pullCloudBranch: _drop, ...withoutPull } = args;
+              return importWith(withoutPull);
+            },
+          ),
+        );
       const group = thread.group;
       const importThere = group
-        ? importWith({ ...importArgs, group }).pipe(
+        ? callWithCompat({ ...importArgs, group }).pipe(
             Effect.catchIf(
               (error) =>
                 refusesArgument(error, "group") && !refusesArgument(error, "subagentBranches"),
-              () => importWith(importArgs),
+              () => callWithCompat(importArgs),
             ),
           )
-        : importWith(importArgs);
+        : callWithCompat(importArgs);
       // Persist the fence before sending an import whose reply may be lost.
       if (handoff.confirmingImport !== true) {
         yield* setHandoff(
@@ -835,12 +1118,25 @@ const make = Effect.gen(function* () {
       stopRecovering();
       return yield* result.failure;
     }
+    const skippedLocalGitSync =
+      "skippedLocalGitSync" in result.success && result.success.skippedLocalGitSync === true;
+    const sourceCwd =
+      "sourceCwd" in result.success && typeof result.success.sourceCwd === "string"
+        ? result.success.sourceCwd
+        : undefined;
+    const sourceBranch =
+      "sourceBranch" in result.success && typeof result.success.sourceBranch === "string"
+        ? result.success.sourceBranch
+        : undefined;
     const departed: OrchestrationV2ThreadHandoff = {
       state: "departed",
       handoffId: handoff.handoffId,
       environmentId: handoff.environmentId,
       label: handoff.label,
       threadId: result.success.threadId,
+      ...(skippedLocalGitSync ? { skippedLocalGitSync: true } : {}),
+      ...(sourceCwd ? { sourceCwd } : {}),
+      ...(sourceBranch ? { sourceBranch } : {}),
     };
     yield* setHandoff(threadId, "departing", departed, "departed");
     stopRecovering();
@@ -905,13 +1201,15 @@ const make = Effect.gen(function* () {
           Effect.map((project) => Option.getOrUndefined(project)?.workspaceRoot),
           Effect.orElseSucceed(() => undefined),
         ));
+      const isCurrentlyCloud =
+        normalizeThreadCloudExecution(records.thread.cloudExecution) !== undefined;
       // The move would refuse it once accepted, so no destination is offered.
-      const notGit = cwd !== undefined && !(yield* git.canPack(cwd));
+      const notGit = !isCurrentlyCloud && cwd !== undefined && !(yield* git.canPack(cwd));
       const scratch =
         notGit &&
         records.thread.worktreePath !== null &&
         (yield* managedFolders.isScratchProject(records.thread.projectId));
-      const options = yield* Effect.forEach(
+      const peerOptions: ReadonlyArray<ThreadHandoffOption> = yield* Effect.forEach(
         listed,
         (link) =>
           Effect.gen(function* () {
@@ -950,7 +1248,30 @@ const make = Effect.gen(function* () {
           }),
         { concurrency: 4 },
       );
-      return { options, scratch };
+      const [cloudAndLocalOptions, cloudBranch] = yield* Effect.all([
+        listCloudAndLocalOptions({
+          thread: records.thread,
+          hereId,
+          hereLabel,
+          threadImportsAvailable: threadImports !== undefined,
+          providerRegistry,
+          serverSettings,
+        }),
+        isCurrentlyCloud ? resolveCloudBranch(records.thread) : Effect.undefined,
+      ]);
+      const hasCloudDestination = cloudAndLocalOptions.some(
+        (option) => option.cloudTarget !== undefined && option.cloudTarget.cloudExecution !== null,
+      );
+      const localGitState =
+        !scratch && !isCurrentlyCloud && hasCloudDestination
+          ? yield* readLocalGitState({ cwd, gitVcsDriver })
+          : undefined;
+      return {
+        options: [...peerOptions, ...cloudAndLocalOptions],
+        scratch,
+        ...(localGitState === undefined ? {} : { localGitState }),
+        ...(cloudBranch === undefined ? {} : { cloudBranch }),
+      };
     },
   );
 
@@ -1125,38 +1446,107 @@ const make = Effect.gen(function* () {
           message: "This request to move the thread was already answered.",
         });
       }
-      const link = (yield* links.list.pipe(Effect.orElseSucceed(() => []))).find(
-        (candidate) => candidate.environmentId === input.environmentId,
-      );
-      if (link === undefined) {
-        return yield* new ThreadHandoffError({
-          reason: "refused",
-          message: "That environment is not linked.",
+      const target = input.cloudTarget;
+      let environmentId = input.environmentId;
+      let label: string;
+      let projectId: ProjectId | undefined;
+      if (target !== undefined) {
+        if (threadImports === undefined) {
+          return yield* new ThreadHandoffError({
+            reason: "failed",
+            message: "Thread import service is unavailable.",
+          });
+        }
+        const isCurrentlyCloud = normalizeThreadCloudExecution(thread.cloudExecution) !== undefined;
+        if (!isCurrentlyCloud && target.cloudExecution === null) {
+          return yield* new ThreadHandoffError({
+            reason: "refused",
+            message: "This thread is already running locally on this device.",
+          });
+        }
+        if (
+          target.cloudExecution !== null &&
+          isCurrentlyCloud &&
+          thread.modelSelection.instanceId === target.instanceId &&
+          threadCloudExecutionsEqual(thread.cloudExecution, target.cloudExecution)
+        ) {
+          return yield* new ThreadHandoffError({
+            reason: "refused",
+            message: "This thread is already running in that Cloud environment.",
+          });
+        }
+        if (target.cloudExecution !== null) {
+          const [providers, settings] = yield* Effect.all([
+            providerRegistry
+              ? providerRegistry.getProviders.pipe(Effect.orElseSucceed(() => []))
+              : Effect.succeed([] as ReadonlyArray<ServerProvider>),
+            serverSettings
+              ? serverSettings.getSettings.pipe(Effect.orElseSucceed(() => undefined))
+              : Effect.undefined,
+          ]);
+          const matchedProvider = providers.find(
+            (provider) => provider.instanceId === target.instanceId,
+          );
+          const instanceConfig = settings?.providerInstances?.[target.instanceId];
+          if (
+            (matchedProvider !== undefined && !matchedProvider.enabled) ||
+            instanceConfig?.enabled === false
+          ) {
+            return yield* new ThreadHandoffError({
+              reason: "refused",
+              message: "That Cloud provider is disabled.",
+            });
+          }
+        }
+        environmentId = hereId;
+        label = yield* resolveCloudTargetLabel({
+          target,
+          hereLabel,
+          providerRegistry,
+          serverSettings,
         });
+        projectId = thread.projectId;
+      } else {
+        const link = (yield* links.list.pipe(Effect.orElseSucceed(() => []))).find(
+          (candidate) => candidate.environmentId === input.environmentId,
+        );
+        if (link === undefined) {
+          return yield* new ThreadHandoffError({
+            reason: "refused",
+            message: "That environment is not linked.",
+          });
+        }
+        // The project the agent named holds only for the machine it suggested.
+        const projectHint =
+          input.projectId ??
+          (request?.environmentId === input.environmentId ? request.projectId : undefined);
+        // Resolved once and kept, so a restart mid-move lands in the same project.
+        projectId = yield* remoteProject(
+          scopeFor(thread),
+          input.environmentId,
+          thread,
+          projectHint,
+        );
+        label = link.label;
       }
-      // The project the agent named holds only for the machine it suggested.
-      const projectHint =
-        input.projectId ??
-        (request?.environmentId === input.environmentId ? request.projectId : undefined);
-      // Resolved once and kept, so a restart mid-move lands in the same project.
-      const projectId = yield* remoteProject(
-        scopeFor(thread),
-        input.environmentId,
-        thread,
-        projectHint,
-      );
       const handoffId = (yield* random.uuidV4()).replaceAll("-", "");
       const busy = records.runs.some((run) =>
         ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES.some((status) => status === run.status),
       );
       const base = {
         handoffId,
-        environmentId: input.environmentId,
-        label: link.label,
-        projectId,
+        environmentId,
+        label,
+        ...(projectId === undefined ? {} : { projectId }),
         ...(request?.continuationPrompt === undefined
           ? {}
           : { continuationPrompt: request.continuationPrompt }),
+        ...(target === undefined ? {} : { cloudTarget: target }),
+        ...(target === undefined || input.gitSyncMode === undefined
+          ? {}
+          : { gitSyncMode: input.gitSyncMode }),
+        ...(input.pullCloudBranch === undefined ? {} : { pullCloudBranch: input.pullCloudBranch }),
+        ...(input.cloudBranch === undefined ? {} : { cloudBranch: input.cloudBranch }),
       };
       // Once the move starts, the server owns it even if the client stops waiting.
       return yield* Effect.gen(function* () {
@@ -1302,7 +1692,16 @@ const make = Effect.gen(function* () {
           return;
         }
         if (yield* subagentsStillWork(threadId)) {
-          const { acceptedAt: _a, projectId: _p, continuationPrompt: _c, ...failed } = handoff;
+          const {
+            acceptedAt: _a,
+            projectId: _p,
+            continuationPrompt: _c,
+            cloudTarget: _ct,
+            gitSyncMode: _gs,
+            pullCloudBranch: _pb,
+            cloudBranch: _cb,
+            ...failed
+          } = handoff;
           yield* failMove(threadId, "pending", {
             ...failed,
             state: "failed",

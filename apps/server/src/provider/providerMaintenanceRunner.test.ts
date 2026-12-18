@@ -4,6 +4,7 @@ import { describe, it, assert } from "@effect/vitest";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderSetupError,
   type ServerProvider,
   type ServerProviderUpdateState,
 } from "@t3tools/contracts";
@@ -245,6 +246,22 @@ function makeRegistry(
       getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
         Effect.succeed(lifecycleFor(provider)),
       setProviderMaintenanceActionState,
+      listCloudEnvironments: (input) =>
+        Effect.fail(
+          new ProviderSetupError({
+            instanceId: input.instanceId,
+            operation: "cloud-environments-list",
+            detail: "This provider does not support cloud environment discovery.",
+          }),
+        ),
+      createCloudEnvironment: (input) =>
+        Effect.fail(
+          new ProviderSetupError({
+            instanceId: input.instanceId,
+            operation: "cloud-environments-create",
+            detail: "This provider does not support creating cloud environments.",
+          }),
+        ),
       streamChanges: Stream.empty,
     };
 

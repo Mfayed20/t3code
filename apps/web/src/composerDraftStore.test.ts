@@ -164,6 +164,7 @@ function resetComposerDraftStore() {
     stickyModelSelectionByProvider: {},
     stickyOptionsByModelByProvider: {},
     stickyActiveProvider: null,
+    pinnedCloudDefault: null,
   });
 }
 
@@ -2117,5 +2118,113 @@ describe("composerDraftStore checkout pull request", () => {
     liveBranchSync("main");
 
     expect(toLink()).toBeNull();
+  });
+});
+
+describe("composerDraftStore cloudExecution", () => {
+  beforeEach(() => {
+    resetComposerDraftStore();
+  });
+
+  it("persists default {}, named environments, clears on null and project change, and round-trips through partialize + merge", () => {
+    const store = useComposerDraftStore.getState();
+    const draftId = DraftId.make("draft-cloud-execution");
+    const initialProject = ProjectId.make("project-cloud-1");
+    const otherProject = ProjectId.make("project-cloud-2");
+
+    store.setProjectDraftThreadId(scopeProjectRef(TEST_ENVIRONMENT_ID, initialProject), draftId, {
+      threadId: ThreadId.make("thread-cloud-1"),
+      cloudExecution: {},
+    });
+
+    expect(
+      useComposerDraftStore.getState().draftThreadsByThreadKey[draftId]?.cloudExecution,
+    ).toEqual({});
+
+    store.setDraftThreadContext(draftId, {
+      cloudExecution: { environmentId: "env_prod", label: "Production" },
+    });
+    expect(
+      useComposerDraftStore.getState().draftThreadsByThreadKey[draftId]?.cloudExecution,
+    ).toEqual({
+      environmentId: "env_prod",
+      label: "Production",
+    });
+
+    const persistedDefaultDraftId = DraftId.make("draft-cloud-default-persisted");
+    store.setProjectDraftThreadId(
+      scopeProjectRef(TEST_ENVIRONMENT_ID, otherProject),
+      persistedDefaultDraftId,
+      {
+        threadId: ThreadId.make("thread-cloud-default-persisted"),
+        cloudExecution: {},
+      },
+    );
+
+    const persisted = partializeComposerDraftStoreState(useComposerDraftStore.getState());
+    const merged = useComposerDraftStore.persist.getOptions().merge!(
+      persisted,
+      useComposerDraftStore.getInitialState(),
+    );
+    expect(merged.draftThreadsByThreadKey[draftId]?.cloudExecution).toEqual({
+      environmentId: "env_prod",
+      label: "Production",
+    });
+    expect(merged.draftThreadsByThreadKey[persistedDefaultDraftId]?.cloudExecution).toEqual({});
+
+    store.setDraftThreadContext(draftId, { cloudExecution: null });
+    expect(
+      useComposerDraftStore.getState().draftThreadsByThreadKey[draftId]?.cloudExecution,
+    ).toBeUndefined();
+
+    store.setDraftThreadContext(draftId, {
+      cloudExecution: { environmentId: "env_prod", label: "Production" },
+    });
+    store.setDraftThreadContext(draftId, {
+      projectRef: scopeProjectRef(TEST_ENVIRONMENT_ID, otherProject),
+    });
+    expect(
+      useComposerDraftStore.getState().draftThreadsByThreadKey[draftId]?.cloudExecution,
+    ).toBeUndefined();
+  });
+
+  it("persists pinnedCloudDefault safely through partialize + merge and hydrates legacy stored state without it", () => {
+    const store = useComposerDraftStore.getState();
+    const codexId = defaultInstanceIdForDriver(ProviderDriverKind.make("codex"));
+
+    expect(store.pinnedCloudDefault).toBeNull();
+
+    store.setPinnedCloudDefault({
+      providerInstanceId: codexId,
+      environmentId: " env_t3code ",
+      label: " T3 Code ",
+    });
+    expect(useComposerDraftStore.getState().pinnedCloudDefault).toEqual({
+      providerInstanceId: codexId,
+      environmentId: "env_t3code",
+      label: "T3 Code",
+    });
+
+    const persisted = partializeComposerDraftStoreState(useComposerDraftStore.getState());
+    const merged = useComposerDraftStore.persist.getOptions().merge!(
+      JSON.parse(JSON.stringify(persisted)),
+      useComposerDraftStore.getInitialState(),
+    );
+    expect(merged.pinnedCloudDefault).toEqual({
+      providerInstanceId: codexId,
+      environmentId: "env_t3code",
+      label: "T3 Code",
+    });
+
+    // Legacy stored state without pinnedCloudDefault still hydrates cleanly to null.
+    const { pinnedCloudDefault: _omitted, ...legacyPersisted } = persisted;
+    const legacyMerged = useComposerDraftStore.persist.getOptions().merge!(
+      JSON.parse(JSON.stringify(legacyPersisted)),
+      useComposerDraftStore.getInitialState(),
+    );
+    expect(legacyMerged.pinnedCloudDefault).toBeNull();
+
+    store.clearPinnedCloudDefault();
+    expect(useComposerDraftStore.getState().pinnedCloudDefault).toBeNull();
   });
 });

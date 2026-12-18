@@ -14591,5 +14591,22 @@
   "1200e62a6d540c14": [["hop"], " · Non vérifié"],
   "35191466396e93e0": ["+", ["percent"], " % maintenant"],
   "eb1790e015a8b351": ["+", ["percent"], " % Réinitialisation imminente"],
-  "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]],
+  "c1899370994a56c8": "Fournisseur",
+  "33f7f3f8649c9453": [["name"], " Cloud"],
+  "48bf962ad83929e2": "Enregistrez l'URL d'un serveur distant pour exécuter des sessions à distance.",
+  "25e1259c80eff54d": "Enregistrez un hôte SSH distant (ssh://user@host/path ou user@host:/path) où cette CLI est installée.",
+  "e28b291c840d103f": "Créez un projet cloud distant pour cet espace de travail ou liez un identifiant de projet existant.",
+  "670079c14f56b5e0": "Indiquez un slug de dépôt (owner/repo) pour l'exécution cloud.",
+  "9d62f5631b3c79fc": "Créez un nouvel environnement cloud dans votre compte ou liez un identifiant existant.",
+  "8b5d67d9d1d99d42": "Synchronisez les environnements depuis votre compte ou liez un identifiant d'environnement existant.",
+  "54e672ad8f6dd692": "URL distante",
+  "a0d446ec2a6e4694": "URL du point de terminaison du serveur distant pour l’exécution cloud.",
+  "d92ea7871de1c94e": "Cible SSH",
+  "74470858036b40ff": "Destination SSH distante (ssh://user@host/path ou user@host:/path).",
+  "d4159bb2f32975bc": "Projet cloud",
+  "d870b64a62b9f59a": "Identifiant de projet cloud facultatif transmis à la CLI du fournisseur.",
+  "948c9e52d99fcded": "Slug du dépôt (owner/repo) utilisé pour l'exécution cloud.",
+  "8325b5548b46fcee": "ID d'environnement",
+  "87221ca9dff86196": "Identifiant d'environnement cloud facultatif transmis à la CLI du fournisseur."
 }

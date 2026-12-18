@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
@@ -43,6 +44,15 @@ const dependencies = ServerConfig.layerTest(process.cwd(), {
 );
 const layerTest = ProviderHostLive.layer.pipe(
   Layer.provideMerge(ServerSecretStore.layer),
+  Layer.provideMerge(
+    Layer.succeed(
+      PtyAdapter.PtyAdapter,
+      PtyAdapter.PtyAdapter.of({
+        spawn: () =>
+          Effect.die(new Error("PtyAdapter.spawn is unused in AntigravityRuntimeHealth tests")),
+      }),
+    ),
+  ),
   Layer.provideMerge(dependencies),
 );
 const windowsHost = HostProcess.Platform.defaultValue() === "win32";

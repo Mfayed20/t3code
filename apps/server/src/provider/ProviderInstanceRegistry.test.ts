@@ -23,6 +23,7 @@ import {
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -103,6 +104,7 @@ const makeCodexConfig = (overrides: Partial<CodexSettings>): CodexSettings => ({
   homePath: "",
   shadowHomePath: "",
   launchArgs: "",
+  cloudEnvironments: [],
   customModels: [],
   ...overrides,
 });
@@ -111,6 +113,7 @@ const makeClaudeConfig = (overrides: Partial<ClaudeSettings>): ClaudeSettings =>
   enabled: false,
   binaryPath: "claude",
   homePath: "",
+  cloudEnvironments: [],
   customModels: [],
   launchArgs: "",
   autoCompactWindow: "",
@@ -216,6 +219,15 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
   const layerTest = ProviderOrchestrationAdapterInfrastructure.layer.pipe(
     Layer.provide(SqlitePersistence.layerMemory),
     Layer.provideMerge(PortScanner.layerTest),
+    Layer.provideMerge(
+      Layer.succeed(
+        PtyAdapter.PtyAdapter,
+        PtyAdapter.PtyAdapter.of({
+          spawn: () =>
+            Effect.die(new Error("PtyAdapter.spawn is unused in ProviderInstanceRegistry tests")),
+        }),
+      ),
+    ),
     Layer.provideMerge(layerBase),
   );
 

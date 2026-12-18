@@ -60,6 +60,15 @@ import {
 } from "./composerSlashCommandSearch";
 import { threadOpens } from "~/state/threadOpens";
 
+import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+
+const CLOUD_SAFE_PROVIDER_SLASH_COMMANDS = new Set<string>([
+  "compact",
+  "reload-skills",
+  "reload-plugins",
+  USAGE_LIMITS_COMMAND.name,
+]);
+
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
 // React Compiler will not cache `items` around inline gt`` calls, which re-rendered every row per keypress.
@@ -87,6 +96,7 @@ export function useComposerMenuItems({
   forkAvailable,
   compactSlashCommandAvailable,
   slashCommandAtPromptStart,
+  isCloudExecution = false,
   selectedProvider,
   selectedProviderSkills,
   selectedProviderSlashCommands,
@@ -109,6 +119,7 @@ export function useComposerMenuItems({
   readonly forkAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
   readonly slashCommandAtPromptStart: boolean;
+  readonly isCloudExecution?: boolean;
   readonly selectedProvider: ProviderDriverKind;
   readonly selectedProviderSkills: ServerProvider["skills"];
   readonly selectedProviderSlashCommands: ServerProvider["slashCommands"];
@@ -344,6 +355,9 @@ export function useComposerMenuItems({
         command,
         label: `/${command.name}`,
         description: command.description ?? command.input?.hint ?? gt`Run provider command`,
+        ...(isCloudExecution && !CLOUD_SAFE_PROVIDER_SLASH_COMMANDS.has(command.name)
+          ? { localOnly: true }
+          : {}),
       }));
       const query = composerTrigger.query.trim().toLowerCase();
       const skillItems = slashMenuSkills.map((skill) => ({

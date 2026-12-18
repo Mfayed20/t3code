@@ -42,7 +42,9 @@ import {
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
 import { FX_DRIVER_KIND, FxProviderCapabilities } from "./constants.ts";
+import { makeFxCloudAdapterV2 } from "./cloudAdapter.ts";
 
 const decodeFxSettings = Schema.decodeSync(FxSettings);
 
@@ -171,7 +173,7 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
       ),
     );
 
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const localAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: FX_DRIVER_KIND,
       getCapabilities: () => Effect.succeed(FxProviderCapabilities),
@@ -190,6 +192,14 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
           enabled,
           config: effectiveConfig,
         }),
+    });
+    const cloudAdapter = yield* makeFxCloudAdapterV2({
+      instanceId,
+      environment: processEnv,
+    });
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localAdapter,
+      cloud: cloudAdapter,
     });
 
     return {

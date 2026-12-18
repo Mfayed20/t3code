@@ -14309,5 +14309,22 @@
   "1200e62a6d540c14": [["hop"], " · Not checked"],
   "35191466396e93e0": ["+", ["percent"], "% now"],
   "eb1790e015a8b351": ["+", ["percent"], "% Resets momentarily"],
-  "8e371011c030c973": ["+", ["percent"], "% in ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], "% in ", ["duration"]],
+  "c1899370994a56c8": "Provider",
+  "33f7f3f8649c9453": [["name"], " Cloud"],
+  "48bf962ad83929e2": "Save a remote server URL to run sessions remotely.",
+  "25e1259c80eff54d": "Save a remote SSH host (ssh://user@host/path or user@host:/path) where this CLI is installed.",
+  "e28b291c840d103f": "Create a remote cloud project for this workspace or link an existing project ID.",
+  "670079c14f56b5e0": "Specify a repository slug (owner/repo) for cloud execution.",
+  "9d62f5631b3c79fc": "Create a new cloud environment in your account or link an existing ID.",
+  "8b5d67d9d1d99d42": "Sync environments from your account or link an existing environment ID.",
+  "54e672ad8f6dd692": "Remote URL",
+  "a0d446ec2a6e4694": "Remote server endpoint URL for cloud execution.",
+  "d92ea7871de1c94e": "SSH target",
+  "74470858036b40ff": "Remote SSH host destination (ssh://user@host/path or user@host:/path).",
+  "d4159bb2f32975bc": "Cloud project",
+  "d870b64a62b9f59a": "Optional cloud project identifier passed to the provider CLI.",
+  "948c9e52d99fcded": "Repository slug (owner/repo) used for cloud execution.",
+  "8325b5548b46fcee": "Environment ID",
+  "87221ca9dff86196": "Optional cloud environment identifier passed to the provider CLI."
 }

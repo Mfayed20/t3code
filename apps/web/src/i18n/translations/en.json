@@ -8263,7 +8263,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8272,7 +8276,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8520,7 +8528,6 @@
   "a63790d180d14271": "Regenerate title",
   "9d28d58651b90271": "Mark unread",
   "37217296b2d03faf": "Move to project…",
-  "73b1134b02efda15": "Continue on another machine…",
   "be9c6f9e4e9bd781": "Turn into project",
   "662e3aee2fab6995": "Auto-settle behavior",
   "b342eb56e62beedd": "Follow settings",
@@ -9746,8 +9753,6 @@
   "18d166056c1ab6ff": "Stop sharing",
   "7a2d510eac9e4587": "Guest link expired",
   "a43197fc01c3931b": "The thread could not be moved.",
-  "f8aff030f772cdeb": "Machine to continue on",
-  "95aa1ee493ef0d9d": "Asking linked machines…",
   "3142a6397a47397d": "Choose a machine",
   "bd89fcb9c155edd4": [["machine"], " (not linked yet)"],
   "abb2b1c0ab8a69cf": [
@@ -9757,7 +9762,6 @@
   ],
   "0f07629ec19e8b16": "No project is available on this machine.",
   "ecda9fcf706022e0": "Add project and move",
-  "f857fb59247dda45": "Move this thread to another machine?",
   "1ad453f8658db1fe": "It moves with its conversation and its code, uncommitted changes included. This copy becomes read-only.",
   "6b2743e5e1d65c18": "Only someone who can run agents on this machine can move it or decline.",
   "21d0ab2cb7685f9c": "Not now",
@@ -10631,13 +10635,8 @@
   "8b89c0dbe806dc05": ["Could not move to ", ["machine"]],
   "54aa046892677e0e": "Try again",
   "ad21c43bec138cbf": ["Could not move the thread to ", ["machine"]],
-  "eb1ec0903b8ed338": "This machine has no linked machines.",
-  "36b67972144524cb": "Link one in Settings",
   "6984eaf8ef935d1e": "Move thread",
   "66e4b3e778f6dc5b": ["Move to ", ["machine"]],
-  "5c22704c8f35eb62": "Continue on another machine",
-  "f174b5d3c91658f9": "The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.",
-  "619892264737e0aa": "Asking linked machines…",
   "560be3ec0622a04c": "running",
   "f854bef94bef8739": "failed",
   "5eec9a47686ed263": "stopped",
@@ -13419,7 +13418,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15099,7 +15108,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15131,10 +15147,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15825,7 +15855,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -23420,8 +23459,23 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
   "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again.",
@@ -23445,11 +23499,21 @@
     " owner in Source control settings."
   ],
   "a21254b9f28477f8": [["label"], " account for ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Default (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Default (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Default",
   "9074ac3bf0bf490a": [
     "This login is no longer signed in, so ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " uses the default account."
   ],
   "4e1b110c75783939": "Clear override",
@@ -23464,5 +23528,269 @@
   "db7510b9fd01d062": "Overrides",
   "4b0d04596075e4c8": "Every repository uses the default account. Add an override to use another login for one owner or repository.",
   "1c62629150f90c20": "All of this owner's repositories",
-  "d474542c17ada902": "Add override"
+  "d474542c17ada902": "Add override",
+  "e9b0ae6629a0dbfc": "Could not open the thread in a new tab",
+  "1f5e66355016eb4b": "Move to another machine…",
+  "9b311f1eb0d1084f": "Start a new chat to switch models",
+  "9a83aa5798aeb79e": "This session does not support switching models after it has started.",
+  "357b5ac7b6861f0e": "Continue on Cloud or another machine…",
+  "cef6d7e09186e51c": "Pull thread to local…",
+  "3c6a7abbac31e16a": "Move thread to Cloud…",
+  "ee5b6efcf66ff341": "Open in Cloud",
+  "948c9e52d99fcded": "Repository slug (owner/repo) used for cloud execution.",
+  "0a6cae15d31709d6": "Binary attachments may not be readable in Cloud sessions",
+  "abbdc08db81ff479": "Images and text or code files are forwarded to Cloud; other binary files remain local.",
+  "63ff2573137f35fb": "Local folders can't be referenced in Cloud sessions",
+  "5944d545b9f6c132": ["Running in Cloud: ", ["target"]],
+  "432067a560deef77": "Running in Cloud",
+  "be5d1a77f71f22ab": "Local terminal",
+  "219bae80d1203dab": "Running in the local checkout on this machine, not the remote Cloud sandbox.",
+  "7e9756c206a36d27": "Local only",
+  "75182c2db9376144": "Synced to Cloud",
+  "ae3a17d46ae40f9b": "Move this thread to Cloud or another machine?",
+  "f82d60f3c482f900": "Local checkout",
+  "d8c4b300d5a5924e": "Showing files on this machine, not the remote Cloud sandbox.",
+  "fb5645ef2edaa371": "Local changes weren't pushed before moving to Cloud",
+  "d32cf3690e548097": [
+    "Cloud started from remote. Push branch ",
+    ["branch"],
+    " from your local checkout so Cloud can see those changes."
+  ],
+  "909244d1ae4143f9": "Cloud started from remote. Push your local checkout so Cloud can see those changes.",
+  "391c88b6064f3e45": "Continue on Cloud or another machine",
+  "ea01507ef73859f6": ["Switched to local for ", ["provider"]],
+  "13936457cf902e93": ["No Cloud or remote targets are configured for ", ["provider"], " yet."],
+  "173e489222c8425f": "Configure Cloud target…",
+  "acceca99e41f920f": [["provider"], " does not support Cloud execution."],
+  "389d0f6155223eac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["target"],
+          " clones from your remote Git repository. It will not see your uncommitted local changes or ",
+          ["count"],
+          " unpushed commit until pushed."
+        ],
+        "other": [
+          ["target"],
+          " clones from your remote Git repository. It will not see your uncommitted local changes or ",
+          ["count"],
+          " unpushed commits until pushed."
+        ]
+      }
+    ]
+  ],
+  "2555d754b4c26588": [
+    ["target"],
+    " clones from your remote Git repository. It will not see your uncommitted local changes on this unpushed branch until pushed."
+  ],
+  "bc166a614637013e": [
+    ["target"],
+    " clones from your remote Git repository. It will not see your uncommitted local changes until pushed."
+  ],
+  "2f708e25b5c76dff": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["target"],
+          " clones from your remote Git repository. It will not see ",
+          ["count"],
+          " unpushed commit until pushed."
+        ],
+        "other": [
+          ["target"],
+          " clones from your remote Git repository. It will not see ",
+          ["count"],
+          " unpushed commits until pushed."
+        ]
+      }
+    ]
+  ],
+  "964ac5ab70cb22dd": [
+    ["target"],
+    " clones from your remote Git repository. It will not see this unpushed branch until pushed."
+  ],
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " clones from your remote Git repository. It will not see local changes that have not been pushed until pushed."
+  ],
+  "a48907f1af531825": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Uncommitted local changes and ", ["count"], " unpushed commit"],
+        "other": ["Uncommitted local changes and ", ["count"], " unpushed commits"]
+      }
+    ]
+  ],
+  "1578a18fff5a88f2": "Uncommitted local changes on an unpushed branch",
+  "e9c5a9289c15b8a7": "Uncommitted local changes",
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " unpushed commit"],
+        "other": [["count"], " unpushed commits"]
+      }
+    ]
+  ],
+  "fba2693b6742db03": "Unpushed branch",
+  "8a316635cc9cfe2a": "Local changes that have not been pushed",
+  "55dc07268ab1425a": ["/", ["command"], " only runs in local sessions"],
+  "a8b55991dfad2f34": "Switch back to a local session to use this provider command.",
+  "33f7f3f8649c9453": [["name"], " Cloud"],
+  "48bf962ad83929e2": "Save a remote server URL to run sessions remotely.",
+  "25e1259c80eff54d": "Save a remote SSH host (ssh://user@host/path or user@host:/path) where this CLI is installed.",
+  "e28b291c840d103f": "Create a remote cloud project for this workspace or link an existing project ID.",
+  "670079c14f56b5e0": "Specify a repository slug (owner/repo) for cloud execution.",
+  "9d62f5631b3c79fc": "Create a new cloud environment in your account or link an existing ID.",
+  "8b5d67d9d1d99d42": "Sync environments from your account or link an existing environment ID.",
+  "54e672ad8f6dd692": "Remote URL",
+  "a0d446ec2a6e4694": "Remote server endpoint URL for cloud execution.",
+  "d92ea7871de1c94e": "SSH target",
+  "74470858036b40ff": "Remote SSH host destination (ssh://user@host/path or user@host:/path).",
+  "d4159bb2f32975bc": "Cloud project",
+  "d870b64a62b9f59a": "Optional cloud project identifier passed to the provider CLI.",
+  "8325b5548b46fcee": "Environment ID",
+  "87221ca9dff86196": "Optional cloud environment identifier passed to the provider CLI.",
+  "dc2a6d999d0f1c18": "Cloud",
+  "2d624edf6528decf": "Matched",
+  "92e817a9eee8f0b7": "Default environment",
+  "091bec66e317cf43": "Manage cloud environments…",
+  "3574da49e662a99d": ["Unpin ", ["name"], " as default for new threads"],
+  "06af9a77adca67d1": ["Pin ", ["name"], " as default for new threads"],
+  "f3b33cd4c81e1d9d": "Add remote environment",
+  "7241900fa1ccddb7": "Add remote environment…",
+  "641132f859f5b8a4": "Create cloud environment…",
+  "8075900ea7c7ef72": "Move to another machine…",
+  "d1dcc4ab4c729db0": "Manage cloud environments…",
+  "7eeb3a8b0b4d42e5": "Pushed local changes",
+  "7458ffd200791bed": "Your Cloud session will see the updated remote branch.",
+  "c2c9631cc37280ea": "Could not push local changes",
+  "5b420996e4ccb1de": "Could not push local Git changes.",
+  "100c7bb9ec03527a": "Could not link cloud environment",
+  "4dda7b5503c9996e": "Failed to save cloud environment to provider settings.",
+  "d6937d73caa530fc": "Local changes weren't pushed before switching to Cloud",
+  "97650a8f99cbfdf3": "Cloud won't see unpushed local work yet. Push now or switch back to local anytime.",
+  "e9341742b524995d": "Pushing…",
+  "a9125b7a5d809926": "Push local changes now",
+  "3b830d78e4764f6f": "Switch back to local",
+  "be2d261f9a31c89a": "Local changes haven't been pushed to remote",
+  "27518869c6801e0f": "Switching to Cloud starts from the remote repository. Push before sending or switch back to local.",
+  "a585a4ce7cc26929": "Starting a Cloud thread clones from the remote repository. Push before sending or switch back to local.",
+  "3dbe6868d99afe35": "Push now",
+  "4b8959d847c70f26": "Open in Cloud",
+  "8828dc69dff2abef": "Local changes weren't pushed before moving. Cloud starts from remote until pushed.",
+  "81dcc2725304c9e7": "Local changes pushed. This copy is read-only.",
+  "70a07a47c56adf02": ["Updated branch ", ["branch"], " on remote."],
+  "ea2390620b50dd4f": "Updated remote repository.",
+  "1ff27a16d711eb6c": "Destination to continue on",
+  "198fdd247deda2a9": "Checking available destinations…",
+  "19a7412b006f28d6": "Choose a destination",
+  "1524d3b64152e5a5": ["Local Git changes on ", ["branch"]],
+  "46ba4198a46ca2de": "current branch",
+  "d66f459dd5c3f6f8": "Local Git sync before moving",
+  "a98a624fab274d17": "Commit & push before moving",
+  "12efb93ab337e1fd": "Push commits before moving",
+  "663600b7611161e1": "Move this thread with its conversation and code to a linked machine, a Cloud environment, or back to this device. This copy becomes read-only.",
+  "58d7c142c06042e9": "Checking available destinations…",
+  "90e82a58fff89090": [
+    "No linked machines or Cloud environments are available. Configure",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Cloud providers"
+    },
+    " ",
+    "or",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "linked machines"
+    },
+    " ",
+    "in Settings."
+  ],
+  "4e805c29213cded4": "Cloud environments",
+  "188baccce9b6dca7": "Makes all local work visible immediately inside the Cloud session.",
+  "ec2eeea423de094c": "Move without pushing",
+  "4a159ec389c1d9da": "You can still push later from the Cloud thread notice if you change your mind.",
+  "b2ba9597d2fa9ea4": "Pull remote branch into a local worktree",
+  "9d05421baf6e6d4b": "Local",
+  "38211ba0d6b2283f": "Push local changes before switching to Cloud?",
+  "47bd7a2be3fb517f": "If you send without pushing, you can still push later or switch back to local from the composer notice.",
+  "6050e5e26113ea2d": "Send without pushing",
+  "d47d7c44d3ee8b49": "Commit & push, then send",
+  "669726c47a3ce08d": "Push & send",
+  "79ab156621df4810": ["Add ", ["provider"], " remote server"],
+  "6946deeb94e7b057": ["Add ", ["provider"], " SSH host"],
+  "7447f45c57201d01": ["New ", ["provider"], " environment"],
+  "101acdf50f5133a2": "Label (e.g. Remote server)",
+  "837eb9f3656563d4": "Label (e.g. Build host)",
+  "e10730710c2189ee": "Label (e.g. t3code)",
+  "1a50ed9f2783a022": "Save remote server",
+  "ff023de538f636e8": "Save SSH host",
+  "c752a9a86ab09756": "Link environment",
+  "6bc036c66c8bf17f": "Could not sync cloud environments right now.",
+  "9918d103261ec21b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Synced ", ["count"], " cloud environment."],
+        "other": ["Synced ", ["count"], " cloud environments."]
+      }
+    ]
+  ],
+  "8c4a057d3e914bbf": "No cloud environments were found on this account yet.",
+  "436227a45d6a3fea": "Could not create cloud environment.",
+  "207ae91d3062573d": "Finish creating this environment in your provider portal, then click Sync.",
+  "fa91ed181bb03700": ["Open ", ["provider"]],
+  "8f761dd2e82d6d3d": "Syncing…",
+  "1ed38d6ea1a40556": "Sync from account",
+  "42e1eb02d155dd16": "Environment name",
+  "191133a667ec3ca7": "e.g. t3code",
+  "bd285e910d8d3f7c": "Limited",
+  "dbb9037afdecdce9": "Full",
+  "2858ea716710c592": "Setup script (optional)",
+  "c075e32cf7e3299a": "pnpm install",
+  "96e9ef97a979f566": "Environment variables (optional)",
+  "61a874901c2ffc95": "NODE_ENV=development",
+  "ca7046b63d4404bd": "Portal creation required",
+  "3b87b75d755a6bf9": [
+    "Open ",
+    ["provider"],
+    " to create environments, then click Sync from account above or paste an existing environment ID below."
+  ],
+  "fe1356241ebd3c40": "Hide link existing environment ID",
+  "b6e9846144b6714b": "Or link an existing environment ID",
+  "b3a24e36409a3da0": "Environment label",
+  "e8d51fab360491bd": "Create environment",
+  "775a1726d1022f4a": "Network access",
+  "f1d516b5f463215a": "Save remote server",
+  "c28eff95a530e750": "Save remote SSH host",
+  "9a507f28fef04098": "Link existing environment",
+  "614c393a42a99d4a": "Could not sync cloud environments.",
+  "497ccdec2f7fa562": "Cloud environments",
+  "368eb73a01ecd1b4": "Sync",
+  "5865595bc2c6bce5": "New environment",
+  "47b092ed6a1c487b": "Default environment",
+  "591263cfd6ce5c5b": [
+    "Runs sessions in ",
+    ["provider"],
+    " using the provider CLI default environment."
+  ],
+  "bc8a80b073b7c898": "Synced",
+  "0231a1da26c42e30": ["Remove cloud environment ", ["name"]],
+  "795f6b613f378165": "Remove",
+  "b9d82a6c40b52613": "Cloud CLI binary",
+  "c230bb1f77b40218": "Optional path or command used when launching remote-agent cloud sessions (defaults to agy)."
 }

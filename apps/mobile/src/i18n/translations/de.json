@@ -14583,5 +14583,22 @@
   "1200e62a6d540c14": [["hop"], " · Nicht geprüft"],
   "35191466396e93e0": ["+", ["percent"], " % jetzt"],
   "eb1790e015a8b351": ["+", ["percent"], " % Wird gleich zurückgesetzt"],
-  "8e371011c030c973": ["+", ["percent"], " % in ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], " % in ", ["duration"]],
+  "c1899370994a56c8": "Anbieter",
+  "33f7f3f8649c9453": [["name"], " Cloud"],
+  "48bf962ad83929e2": "Speichere eine Remote-Server-URL, um Sitzungen remote auszuführen.",
+  "25e1259c80eff54d": "Speichere einen Remote-SSH-Host (ssh://user@host/path oder user@host:/path), auf dem diese CLI installiert ist.",
+  "e28b291c840d103f": "Erstelle ein Remote-Cloud-Projekt für diesen Workspace oder verknüpfe eine vorhandene Projekt-ID.",
+  "670079c14f56b5e0": "Gib einen Repository-Slug (owner/repo) für die Cloud-Ausführung an.",
+  "9d62f5631b3c79fc": "Erstelle eine neue Cloud-Umgebung in deinem Konto oder verknüpfe eine vorhandene ID.",
+  "8b5d67d9d1d99d42": "Synchronisiere Umgebungen aus deinem Konto oder verknüpfe eine vorhandene Umgebungs-ID.",
+  "54e672ad8f6dd692": "Remote-URL",
+  "a0d446ec2a6e4694": "Endpunkt-URL des Remote-Servers für die Cloud-Ausführung.",
+  "d92ea7871de1c94e": "SSH-Ziel",
+  "74470858036b40ff": "Remote-SSH-Ziel (ssh://user@host/path oder user@host:/path).",
+  "d4159bb2f32975bc": "Cloud-Projekt",
+  "d870b64a62b9f59a": "Optionale Cloud-Projektkennung, die an die Anbieter-CLI übergeben wird.",
+  "948c9e52d99fcded": "Repository-Slug (owner/repo) für die Cloud-Ausführung.",
+  "8325b5548b46fcee": "Umgebungs-ID",
+  "87221ca9dff86196": "Optionale Cloud-Umgebungskennung, die an die Anbieter-CLI übergeben wird."
 }

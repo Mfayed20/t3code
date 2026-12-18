@@ -2,8 +2,10 @@ import {
   canonicalJsonDigest,
   CommandId,
   type EnvironmentId,
+  linkOriginIsFenced,
   MessageId,
   NodeId,
+  normalizeThreadCloudExecution,
   RuntimeRequestId,
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
@@ -345,10 +347,52 @@ const make = Effect.gen(function* () {
       // Modes asked for are checked against this thread. Omitted ones are left
       // to the other side, which inherits this thread's modes capped by the
       // link's access, so a narrower link still takes the task.
-      const runtimeMode =
-        input.runtimeMode === undefined || input.runtimeMode === "inherit"
+      const requestedCloudExecution =
+        target.cloudExecution === undefined
           ? undefined
-          : yield* resolveRuntimeMode(parent.thread.runtimeMode, input.runtimeMode);
+          : normalizeThreadCloudExecution(target.cloudExecution);
+      if (requestedCloudExecution !== undefined) {
+        if (input.isolation === "worktree") {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: 'Cloud delegated tasks cannot use isolation "worktree".',
+          });
+        }
+        if (
+          input.runtimeMode !== undefined &&
+          input.runtimeMode !== "inherit" &&
+          input.runtimeMode !== "full-access"
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              'Cloud delegated tasks require runtimeMode "full-access". Omit runtimeMode or pass "full-access".',
+          });
+        }
+        const linkInfo = yield* links.get(target.environmentId).pipe(
+          Effect.map(Option.getOrUndefined),
+          Effect.orElseSucceed(() => undefined),
+        );
+        const parentFenced =
+          parent.thread.linkOrigin !== undefined && linkOriginIsFenced(parent.thread.linkOrigin);
+        if (
+          parentFenced ||
+          parent.thread.runtimeMode !== "full-access" ||
+          (linkInfo !== undefined && linkInfo.access !== "full-access")
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message:
+              "Delegating a Cloud task to a linked environment requires an unfenced full-access parent thread and a full-access link.",
+          });
+        }
+      }
+      const runtimeMode =
+        requestedCloudExecution !== undefined
+          ? ("full-access" as const)
+          : input.runtimeMode === undefined || input.runtimeMode === "inherit"
+            ? undefined
+            : yield* resolveRuntimeMode(parent.thread.runtimeMode, input.runtimeMode);
       const interactionMode =
         input.interactionMode === undefined || input.interactionMode === "inherit"
           ? undefined
@@ -372,10 +416,11 @@ const make = Effect.gen(function* () {
           modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
           ...(runtimeMode === undefined ? {} : { runtimeMode }),
           ...(interactionMode === undefined ? {} : { interactionMode }),
-          // A remote worktree branches from the peer project's default branch, fetching only its configured remote.
-          ...(input.isolation === "worktree"
-            ? { workspaceStrategy: { type: "worktree" as const, startFromOrigin: true } }
-            : {}),
+          ...(requestedCloudExecution === undefined
+            ? input.isolation === "worktree"
+              ? { workspaceStrategy: { type: "worktree" as const, startFromOrigin: true } }
+              : {}
+            : { cloudExecution: requestedCloudExecution }),
           message: task,
           clientRequestId: `delegate:${scope.thread.threadId}:${key}`,
           // The thread there shows it is this thread's subagent, with a way back.
@@ -396,6 +441,18 @@ const make = Effect.gen(function* () {
                 code: "invalid_request",
                 message:
                   'This linked environment does not yet support isolation "worktree" on delegate_task. Update the peer, omit isolation, or use t3_thread_launch with environmentId and an explicit workspaceStrategy.baseRef.',
+              }),
+          ),
+          Effect.catchIf(
+            (error) =>
+              requestedCloudExecution !== undefined &&
+              error.code === "invalid_request" &&
+              /Unknown arguments? .*"cloudExecution"/.test(error.message),
+            () =>
+              new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message:
+                  'This linked environment does not yet support Cloud delegation ("cloudExecution"). Update the peer or omit target.cloudExecution.',
               }),
           ),
         );

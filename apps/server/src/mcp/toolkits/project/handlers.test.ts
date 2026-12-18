@@ -1040,3 +1040,327 @@ it.effect("a project read reports the automatic pull that Settings applies", () 
     }),
   ),
 );
+
+it.effect(
+  "t3_thread_import supports direct Fleet-to-Cloud over unfenced full-access links and enforces link fencing and cloud capability checks",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const cloudProvider: ServerProvider = {
+          instanceId: ProviderInstanceId.make("cursor-cloud"),
+          driver: ProviderDriverKind.make("cursor"),
+          enabled: true,
+          installed: true,
+          status: "ready",
+          version: "1.0.0",
+          auth: { status: "authenticated" },
+          checkedAt: "2026-01-01T00:00:00Z",
+          models: [
+            { slug: "grok-build-1", name: "Grok Build 1", isCustom: false, capabilities: null },
+          ],
+          slashCommands: [],
+          skills: [],
+          cloudCapabilities: {
+            supported: true,
+            executionMode: "native_cloud",
+            environmentIdKind: "environment_id",
+            supportsDefaultEnvironment: true,
+            supportsAccountEnvironmentSync: true,
+            supportsCreateEnvironment: false,
+            supportsRepoMatching: true,
+            supportsLiveSessionUrl: true,
+          },
+        };
+        const localOnlyProvider: ServerProvider = {
+          instanceId: ProviderInstanceId.make("local-only"),
+          driver: ProviderDriverKind.make("codex"),
+          enabled: true,
+          installed: true,
+          status: "ready",
+          version: "1.0.0",
+          auth: { status: "authenticated" },
+          checkedAt: "2026-01-01T00:00:00Z",
+          models: [],
+          slashCommands: [],
+          skills: [],
+        };
+
+        const recordedImports: Array<
+          Parameters<ThreadImportService.ThreadImportService["Service"]["importThread"]>[0]
+        > = [];
+        const fullAccessHarness = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched: [],
+          linked: true,
+          providers: [cloudProvider, localOnlyProvider],
+          importThread: (input) => {
+            recordedImports.push(input);
+            return Effect.succeed({
+              threadId: ThreadId.make("thread:import:cloud-1"),
+              projectId: input.projectId,
+              created: true,
+              runId: null,
+            });
+          },
+        });
+
+        const ok = yield* fullAccessHarness.call("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("peer-mac"),
+            threadId: ThreadId.make("thread:peer-src"),
+            handoffId: "handoff-cloud-1",
+          },
+          projectId: fullAccessHarness.projectId,
+          title: "Direct to Cursor Cloud",
+          modelSelection: {
+            instanceId: cloudProvider.instanceId,
+            model: "grok-build-1",
+          },
+          branch: "feat/remote-work",
+          cloudExecution: { environmentId: "env_cursor_1", label: "Cursor Repo" },
+          cloudHandoffOrigin: {
+            sourceThreadId: ThreadId.make("thread:peer-src"),
+            skippedLocalGitSync: true,
+            sourceBranch: "feat/remote-work",
+          },
+          messages: [],
+        });
+        expect(ok.at(-1)?.result).toMatchObject({
+          created: true,
+          projectId: fullAccessHarness.projectId,
+        });
+        expect(recordedImports).toHaveLength(1);
+        expect(recordedImports[0]?.cloudExecution).toEqual({
+          environmentId: "env_cursor_1",
+          label: "Cursor Repo",
+        });
+        expect(recordedImports[0]?.branch).toBe("feat/remote-work");
+        expect(recordedImports[0]?.runtimeMode).toBe("full-access");
+        expect(recordedImports[0]?.cloudHandoffOrigin).toMatchObject({
+          sourceThreadId: ThreadId.make("thread:peer-src"),
+          skippedLocalGitSync: true,
+        });
+
+        // Non-cloud provider instance is refused.
+        const unsupported = yield* fullAccessHarness.call("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("peer-mac"),
+            threadId: ThreadId.make("thread:peer-src-2"),
+            handoffId: "handoff-cloud-2",
+          },
+          projectId: fullAccessHarness.projectId,
+          title: "Unsupported Cloud",
+          modelSelection: {
+            instanceId: localOnlyProvider.instanceId,
+            model: "gpt-5",
+          },
+          cloudExecution: {},
+          messages: [],
+        });
+        expect(unsupported.at(-1)?.result).toMatchObject({ code: "capability_denied" });
+
+        // Combining cloudExecution with pullCloudBranch is refused.
+        const conflict = yield* fullAccessHarness.call("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("peer-mac"),
+            threadId: ThreadId.make("thread:peer-src-3"),
+            handoffId: "handoff-cloud-3",
+          },
+          projectId: fullAccessHarness.projectId,
+          title: "Conflict",
+          modelSelection: {
+            instanceId: cloudProvider.instanceId,
+            model: "grok-build-1",
+          },
+          cloudExecution: {},
+          pullCloudBranch: true,
+          messages: [],
+        });
+        expect(conflict.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+
+        // Fenced link below full-access cannot import directly into Cloud execution.
+        const fencedHarness = yield* clientLaunchHarness({
+          runtimeModeCeiling: "approval-required",
+          launched: [],
+          linked: true,
+          providers: [cloudProvider],
+        });
+        const fencedRefused = yield* fencedHarness.call("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("peer-mac"),
+            threadId: ThreadId.make("thread:peer-fenced"),
+            handoffId: "handoff-cloud-fenced",
+          },
+          projectId: fencedHarness.projectId,
+          title: "Fenced Cloud",
+          modelSelection: {
+            instanceId: cloudProvider.instanceId,
+            model: "grok-build-1",
+          },
+          cloudExecution: {},
+          messages: [],
+        });
+        expect(fencedRefused.at(-1)?.result).toMatchObject({ code: "capability_denied" });
+      }),
+    ),
+);
+
+it.effect(
+  "t3_thread_launch supports cloudExecution with full-access, workspace bypass, link fencing, and provider checks",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const now = "2026-01-01T00:00:00.000Z";
+        const baseProvider = {
+          enabled: true,
+          installed: true,
+          version: "1.0.0",
+          status: "ready" as const,
+          auth: { status: "authenticated" as const },
+          checkedAt: now,
+          slashCommands: [],
+          skills: [],
+        };
+        const cloudProvider: ServerProvider = {
+          ...baseProvider,
+          instanceId: ProviderInstanceId.make("claudeAgent"),
+          driver: ProviderDriverKind.make("claudeAgent"),
+          displayName: "Claude",
+          models: [
+            { slug: "claude-opus", name: "Claude Opus", isCustom: false, capabilities: null },
+          ],
+          cloudCapabilities: {
+            supported: true,
+            executionMode: "native_cloud",
+            environmentIdKind: "environment_id",
+            supportsDefaultEnvironment: true,
+            supportsAccountEnvironmentSync: true,
+            supportsCreateEnvironment: true,
+            supportsRepoMatching: true,
+            supportsCancel: false,
+            supportsLiveSessionUrl: true,
+          },
+        };
+        const explicitEnvCloudProvider: ServerProvider = {
+          ...baseProvider,
+          instanceId: ProviderInstanceId.make("codex-explicit"),
+          driver: ProviderDriverKind.make("codex"),
+          displayName: "Codex Explicit",
+          models: [{ slug: "gpt-5", name: "GPT-5", isCustom: false, capabilities: null }],
+          cloudCapabilities: {
+            supported: true,
+            executionMode: "native_cloud",
+            environmentIdKind: "environment_id",
+            supportsDefaultEnvironment: false,
+            supportsAccountEnvironmentSync: false,
+            supportsCreateEnvironment: false,
+            supportsRepoMatching: false,
+            supportsCancel: true,
+            supportsLiveSessionUrl: true,
+          },
+        };
+        const localOnlyProvider: ServerProvider = {
+          ...baseProvider,
+          instanceId: ProviderInstanceId.make("codex-local"),
+          driver: ProviderDriverKind.make("codex"),
+          displayName: "Codex Local",
+          models: [{ slug: "gpt-5", name: "GPT-5", isCustom: false, capabilities: null }],
+        };
+
+        const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+        let worktreeChecks = 0;
+        const fullAccessHarness = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          defaultRuntimeMode: "approval-required",
+          defaultThreadEnvMode: "worktree",
+          launched,
+          providers: [cloudProvider, explicitEnvCloudProvider, localOnlyProvider],
+          checkWorktreeBase: () =>
+            Effect.sync(() => {
+              worktreeChecks += 1;
+            }),
+        });
+
+        // Success: bypasses defaultThreadEnvMode="worktree" & defaultRuntimeMode="approval-required".
+        const ok = yield* fullAccessHarness.call("t3_thread_launch", {
+          projectId: fullAccessHarness.projectId,
+          title: "Cloud worker",
+          modelSelection: { instanceId: cloudProvider.instanceId, model: "claude-opus" },
+          cloudExecution: { environmentId: " env_1 ", label: " Prod " },
+          message: "Run tests in Cloud",
+        });
+        expect(ok.at(-1)?.result).toMatchObject({ projectId: fullAccessHarness.projectId });
+        expect(worktreeChecks).toBe(0);
+        expect(launched).toHaveLength(1);
+        expect(launched[0]?.runtimeMode).toBe("full-access");
+        expect(launched[0]?.workspaceStrategy).toEqual({ type: "root" });
+        expect(launched[0]?.cloudExecution).toEqual({ environmentId: "env_1", label: "Prod" });
+
+        // Reject explicit non-full-access runtimeMode.
+        const badMode = yield* fullAccessHarness.call("t3_thread_launch", {
+          projectId: fullAccessHarness.projectId,
+          title: "Bad mode",
+          runtimeMode: "auto",
+          cloudExecution: {},
+        });
+        expect(badMode.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+
+        // Reject non-root workspaceStrategy.
+        const badWorkspace = yield* fullAccessHarness.call("t3_thread_launch", {
+          projectId: fullAccessHarness.projectId,
+          title: "Bad workspace",
+          workspaceStrategy: { type: "worktree" },
+          cloudExecution: {},
+        });
+        expect(badWorkspace.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+
+        // Reject non-Cloud provider instance.
+        const nonCloud = yield* fullAccessHarness.call("t3_thread_launch", {
+          projectId: fullAccessHarness.projectId,
+          title: "Non-Cloud provider",
+          modelSelection: { instanceId: localOnlyProvider.instanceId, model: "gpt-5" },
+          cloudExecution: {},
+        });
+        expect(nonCloud.at(-1)?.result).toMatchObject({ code: "capability_denied" });
+
+        // Reject missing environmentId when provider requires explicit environment.
+        const missingEnv = yield* fullAccessHarness.call("t3_thread_launch", {
+          projectId: fullAccessHarness.projectId,
+          title: "Missing Cloud env",
+          modelSelection: { instanceId: explicitEnvCloudProvider.instanceId, model: "gpt-5" },
+          cloudExecution: {},
+        });
+        expect(missingEnv.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+        expect(String((missingEnv.at(-1)?.result as { message?: string })?.message)).toContain(
+          "Codex Explicit",
+        );
+
+        // Caller below full-access cannot launch Cloud threads.
+        const autoHarness = yield* clientLaunchHarness({
+          runtimeModeCeiling: "auto",
+          launched: [],
+          providers: [cloudProvider],
+        });
+        const escalated = yield* autoHarness.call("t3_thread_launch", {
+          projectId: autoHarness.projectId,
+          title: "Escalation attempt",
+          cloudExecution: {},
+        });
+        expect(escalated.at(-1)?.result).toMatchObject({ code: "runtime_mode_escalation_denied" });
+
+        // Fenced linked caller cannot launch Cloud threads even if it reaches the handler.
+        const fencedHarness = yield* clientLaunchHarness({
+          runtimeModeCeiling: "auto",
+          linked: true,
+          launched: [],
+          providers: [cloudProvider],
+        });
+        const fenced = yield* fencedHarness.call("t3_thread_launch", {
+          projectId: fencedHarness.projectId,
+          title: "Fenced attempt",
+          cloudExecution: {},
+        });
+        expect(fenced.at(-1)?.result).toMatchObject({ code: "runtime_mode_escalation_denied" });
+      }),
+    ),
+);

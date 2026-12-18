@@ -31,6 +31,13 @@ import {
   codexViewedIdlePolicy,
   CodexProviderCapabilities,
 } from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
+import { makeCodexCloudAdapterV2 } from "../cloud/CodexCloudAdapterV2.ts";
+import {
+  createCodexCloudEnvironmentGuidance,
+  listCodexCloudEnvironments,
+  makePassiveCloudEnvironmentCache,
+} from "../cloud/CloudEnvironmentDiscovery.ts";
 import {
   checkCodexProviderStatus,
   makePendingCodexProvider,
@@ -66,11 +73,15 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   const path = yield* Path.Path;
   const host = yield* ProviderHost.ProviderHost;
   const providerScope = yield* Scope.Scope;
+  const baseEnvironment = yield* mergeProviderInstanceEnvironment(input.environment);
+  const explicitEnvVarNames = new Set(
+    (input.environment ?? []).map((entry) => entry.name.toUpperCase()),
+  );
   const runtime = yield* makeCodexManagedRuntime({
     instanceId,
     enabled,
     config,
-    environment: yield* mergeProviderInstanceEnvironment(input.environment),
+    environment: baseEnvironment,
   });
   const continuationIdentity = codexContinuationIdentity(runtime.homeLayout);
   const stamp = withInstanceIdentity({
@@ -147,6 +158,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
     homePath: runtime.homeLayout.sharedHomePath,
     shadowHomePath: runtime.homeLayout.mode === "authOverlay" ? runtime.homePath : null,
   };
+  const cloudEnvsCache = yield* makePassiveCloudEnvironmentCache();
   const pending = makePendingCodexProvider({ ...config, enabled, customModels: [] }).pipe(
     Effect.map((draft) =>
       stamp({
@@ -239,7 +251,13 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
           const models = yield* chatGptModels(credentials.accessToken, draft.models).pipe(
             Effect.provideService(HttpClient.HttpClient, http),
           );
-          return { ...draft, models };
+          const authKey = credentials.subject || credentials.email || credentials.clientId;
+          const cloudEnvironments = yield* cloudEnvsCache.readCached(authKey);
+          return {
+            ...draft,
+            models,
+            ...(cloudEnvironments !== undefined ? { cloudEnvironments } : {}),
+          };
         }),
       ),
       Effect.map((draft) =>
@@ -328,7 +346,12 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   yield* runtime.auth.controller.subscribe("managed-codex-snapshot").pipe(
     Stream.filter((state) => ["idle", "succeeded", "failed", "cancelled"].includes(state.phase)),
     // Sign-out interrupts in-flight probes; keep listening for its subsequent idle refresh.
-    Stream.runForEach(() => snapshot.refresh.pipe(Effect.ignoreCause({ log: true }))),
+    Stream.runForEach(() =>
+      cloudEnvsCache.invalidate.pipe(
+        Effect.andThen(snapshot.refresh),
+        Effect.ignoreCause({ log: true }),
+      ),
+    ),
     Effect.forkScoped,
   );
   // An update lookup or a finished update changes what is offered or installed.
@@ -345,7 +368,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   // Launch settings bind the refresh command to the signed-in profile. The registry
   // already wraps openSession in withAccess, so resolve without re-entering it.
   const models = snapshot.getSnapshot.pipe(Effect.map((value) => value.models));
-  const orchestrationAdapter = yield* makeLazyProviderAdapter({
+  const localAdapter = yield* makeLazyProviderAdapter({
     instanceId,
     driver: DRIVER,
     checksVersionAtHandshake: false,
@@ -360,6 +383,32 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
         models,
         resolveRuntime: runtime.resolve,
       }),
+  });
+  const cloudAdapter = yield* makeCodexCloudAdapterV2({
+    instanceId,
+    binaryPath: config.binaryPath,
+    environment: baseEnvironment,
+    explicitEnvVarNames,
+    resolveRuntime: runtime.resolve.pipe(
+      Effect.map((resolved) => ({
+        binaryPath: resolved.config.binaryPath,
+        environment: resolved.environment,
+      })),
+    ),
+  }).pipe(
+    Effect.mapError(
+      (cause) =>
+        new ProviderDriverError({
+          driver: DRIVER,
+          instanceId,
+          detail: "Failed to build Codex cloud orchestration adapter.",
+          cause,
+        }),
+    ),
+  );
+  const orchestrationAdapter = makeCloudRoutingAdapterV2({
+    local: localAdapter,
+    cloud: cloudAdapter,
   });
   const nativeGeneration = yield* makeCodexTextGeneration(
     config,
@@ -406,6 +455,30 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
     orchestrationAdapter,
     textGeneration,
     investigatesCheckout: true,
+    cloudEnvironments: {
+      list: ({ refresh = false } = {}) =>
+        runtime.auth.access.pipe(
+          Effect.option,
+          Effect.flatMap((creds) => {
+            const authKey = Option.isSome(creds)
+              ? creds.value.subject || creds.value.email || creds.value.clientId
+              : undefined;
+            return cloudEnvsCache.refresh({
+              authKey,
+              force: refresh,
+              fetch: listCodexCloudEnvironments({
+                environment: baseEnvironment,
+                ...(Option.isSome(creds) ? { accessTokenOverride: creds.value.accessToken } : {}),
+              }).pipe(
+                Effect.provideService(HttpClient.HttpClient, http),
+                Effect.provideService(FileSystem.FileSystem, fileSystem),
+                Effect.provideService(Path.Path, path),
+              ),
+            });
+          }),
+        ),
+      create: () => Effect.succeed(createCodexCloudEnvironmentGuidance(baseEnvironment)),
+    },
     auth: runtime.auth.controller,
     snapshotForCwd: (cwd: string) =>
       enabled

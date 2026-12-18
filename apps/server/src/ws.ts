@@ -3768,12 +3768,16 @@ const layerWsRpc = (
                           ? DateTime.formatIso(yield* DateTime.now)
                           : undefined;
                       const workspaceStrategy =
-                        yield* threadLaunch.resolveClientWorkspaceStrategy(input);
-                      yield* threadLaunch.checkWorktreeBase({
-                        commandId: input.commandId,
-                        projectId: input.projectId,
-                        workspaceStrategy,
-                      });
+                        input.cloudExecution !== undefined
+                          ? ({ type: "root" } as const)
+                          : yield* threadLaunch.resolveClientWorkspaceStrategy(input);
+                      if (input.cloudExecution === undefined) {
+                        yield* threadLaunch.checkWorktreeBase({
+                          commandId: input.commandId,
+                          projectId: input.projectId,
+                          workspaceStrategy,
+                        });
+                      }
                       return yield* ThreadMessageIntake.launchThread({
                         ...(projectCheckStartedAt && { projectCheckStartedAt }),
                         commandId: input.commandId,
@@ -3790,6 +3794,9 @@ const layerWsRpc = (
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
                         workspaceStrategy,
+                        ...(input.cloudExecution === undefined
+                          ? {}
+                          : { cloudExecution: input.cloudExecution }),
                         ...(input.group === undefined ? {} : { group: input.group }),
                         ...(input.initialMessage === undefined
                           ? {}
@@ -4234,6 +4241,10 @@ const layerWsRpc = (
               );
               return { outcome };
             }),
+          [WS_METHODS.providerCloudEnvironmentsList]: (input) =>
+            providerRegistry.listCloudEnvironments(input),
+          [WS_METHODS.providerCloudEnvironmentsCreate]: (input) =>
+            providerRegistry.createCloudEnvironment(input),
           [WS_METHODS.providerAuthStart]: (input) => providerAuth.start(input, currentSessionId),
           [WS_METHODS.providerAuthRespond]: (input) =>
             Effect.annotateCurrentSpan({ instanceId: input.instanceId }).pipe(
@@ -4288,54 +4299,58 @@ const layerWsRpc = (
               Effect.andThen(peerLinkRequests.answer(input)),
             ),
           [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
-          [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
-            const thread =
-              input.threadId === undefined
-                ? undefined
-                : (yield* threadManagement.getThreadRecords(input.threadId, []).pipe(
-                    Effect.mapError(
-                      (cause) =>
-                        new AgentToolsListError({
-                          message: `Couldn't read thread ${input.threadId}.`,
-                          cause,
-                        }),
-                    ),
-                  )).thread;
-            const projectId = thread?.projectId ?? input.projectId ?? null;
-            // Some providers (Claude) scan skills per folder: the thread's worktree or project root.
-            const cwd =
-              thread?.worktreePath ??
-              (projectId === null
-                ? undefined
-                : Option.getOrUndefined(
-                    Option.map(
-                      yield* projectService
-                        .getById(projectId)
-                        .pipe(Effect.orElseSucceed(() => Option.none())),
-                      (project) => project.workspaceRoot,
-                    ),
-                  ));
-            if (cwd !== undefined) {
-              const scanCwd = yield* projectService.workspaceScanDirectory(cwd);
-              yield* Effect.forEach(
-                (yield* providerRegistry.getProviders).filter((provider) => provider.enabled),
-                (provider) =>
-                  providerRegistry.refreshWorkspaceSnapshot({
-                    instanceId: provider.instanceId,
-                    cwd,
-                    scanCwd,
-                  }),
-                { concurrency: "unbounded", discard: true },
-              );
-            }
-            return listAgentTools({
-              settings: yield* serverSettings.getSettings,
-              projectId,
-              overrides: thread?.toolOverrides,
-              providers: yield* providerRegistry.getProviders,
-              cwd,
-            });
-          }),
+          [WS_METHODS.toolsList]:
+            /* Request instrumentation already owns the span; keep this handler in that context. */
+            Effect.fnUntraced(function* (input) {
+              const thread =
+                input.threadId === undefined
+                  ? undefined
+                  : (yield* threadManagement.getThreadRecords(input.threadId, []).pipe(
+                      Effect.mapError(
+                        (cause) =>
+                          new AgentToolsListError({
+                            message: `Couldn't read thread ${input.threadId}.`,
+                            cause,
+                          }),
+                      ),
+                    )).thread;
+              const projectId = thread?.projectId ?? input.projectId ?? null;
+              // Some providers (Claude) scan skills per folder: the thread's worktree or project root.
+              const cwd =
+                thread?.worktreePath ??
+                (projectId === null
+                  ? undefined
+                  : Option.getOrUndefined(
+                      Option.map(
+                        yield* projectService
+                          .getById(projectId)
+                          .pipe(Effect.orElseSucceed(() => Option.none())),
+                        (project) => project.workspaceRoot,
+                      ),
+                    ));
+              if (cwd !== undefined) {
+                const scanCwd = yield* projectService.workspaceScanDirectory(cwd);
+                yield* Effect.forEach(
+                  (yield* providerRegistry.getProviders).filter((provider) => provider.enabled),
+                  (provider) =>
+                    providerRegistry.refreshWorkspaceSnapshot({
+                      instanceId: provider.instanceId,
+                      cwd,
+                      scanCwd,
+                    }),
+                  { concurrency: "unbounded", discard: true },
+                );
+              }
+              const tools = listAgentTools({
+                settings: yield* serverSettings.getSettings,
+                projectId,
+                overrides: thread?.toolOverrides,
+                providers: yield* providerRegistry.getProviders,
+                cwd,
+              });
+              // Local skills hydrate transparently in Cloud sessions; local T3 MCP servers do not.
+              return thread?.cloudExecution !== undefined ? { ...tools, mcpServers: [] } : tools;
+            }),
           [WS_METHODS.threadHandoffOptions]: ({ threadId }) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": threadId }).pipe(
               Effect.andThen(threadHandoff.options(threadId)),

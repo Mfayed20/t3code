@@ -1,4 +1,13 @@
+import {
+  formatCloudExecutionLabel,
+  getCloudProviderLabel,
+  readProviderConfigStringField,
+  resolveCloudSessionUrl,
+  sanitizeCloudUrl,
+} from "@t3tools/client-runtime/cloud-environments";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
 import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
@@ -70,6 +79,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
+  ExternalLinkIcon,
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
@@ -81,6 +91,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  MonitorUpIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -133,6 +144,7 @@ import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesys
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
+import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
@@ -153,15 +165,18 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  readThreadShell,
   readVisibleThreadShells,
   useAnyEnvironmentHiding,
   useHiddenThreadKeys,
   useEnvironmentThreadRefs,
   useProjects,
+  useQuietThreadProjection,
   useServerConfigs,
   useThreadHasSubagents,
   waitForProject,
 } from "../state/entities";
+import { textDirection } from "~/textDirection";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
 import {
@@ -654,6 +669,12 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadHasSubagents = useThreadHasSubagents(
     activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
   );
+  const activeThreadProjection =
+    useQuietThreadProjection(
+      activeThread && activeThread.cloudExecution != null
+        ? scopeThreadRef(activeThread.environmentId, activeThread.id)
+        : null,
+    )?.projection ?? null;
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
   const portForwardItem = useCommandPalettePortForwardItem({
     activeThread: activeThread ?? null,
@@ -1178,7 +1199,7 @@ function OpenCommandPaletteDialog(props: {
   );
 
   const {
-    threadItems: allThreadItems,
+    threadItems: rawThreadItems,
     threadMessageItems,
     now: searchNow,
     isSearchPending: isThreadSearchPending,
@@ -1188,6 +1209,53 @@ function OpenCommandPaletteDialog(props: {
     threadSearchQuery,
     hasInteractedWithResults:
       threadSearchQuery.length > 0 && interactedSearchQuery === threadSearchQuery,
+  });
+  const allThreadItems = rawThreadItems.map((item) => {
+    if (!item.threadRef) return item;
+    const shell = readThreadShell(item.threadRef);
+    if (shell?.cloudExecution == null) return item;
+    const modelInstanceId = shell.runtime?.providerInstanceId ?? shell.modelSelection.instanceId;
+    const provider = readEnvironmentProviders(shell.environmentId)?.find(
+      (candidate) => candidate.instanceId === modelInstanceId,
+    );
+    const providerLabel = getCloudProviderLabel(
+      provider?.driver ?? modelInstanceId,
+      provider?.displayName,
+      messages,
+    );
+    const configuredEnvironments = provider?.cloudEnvironments?.map((env) => ({
+      environmentId: env.id,
+      label: env.name,
+    }));
+    const cloudLabel = formatCloudExecutionLabel(
+      providerLabel,
+      shell.cloudExecution,
+      configuredEnvironments,
+    );
+    return {
+      ...item,
+      icon: <EnvironmentMachineIcon kind="cloud" className={ITEM_ICON_CLASS} />,
+      searchTerms: [...item.searchTerms, "cloud", cloudLabel],
+      ...(item.threadSearch
+        ? {
+            threadSearch: {
+              ...item.threadSearch,
+              environmentLabel: item.threadSearch.environmentLabel
+                ? `${item.threadSearch.environmentLabel} · ${cloudLabel}`
+                : cloudLabel,
+            },
+          }
+        : {}),
+      description: (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-muted-foreground/70">
+          {item.description}
+          {item.description ? <span className="shrink-0 text-muted-foreground/50">·</span> : null}
+          <span className="max-w-max shrink-0 truncate" dir={textDirection(cloudLabel)}>
+            {cloudLabel}
+          </span>
+        </span>
+      ),
+    };
   });
   // Recent means used recently: written in or opened, whichever is later. The
   // open thread would always lead that list, so it is left out.
@@ -1898,7 +1966,117 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  actionItems.push(...currentThreadActionItems);
+  const hasContinueElsewhereMenuAction = currentThreadActionItems.some(
+    (item) => item.value === "thread-action:continue-elsewhere",
+  );
+  if (activeThread !== null) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    const canMoveActiveThread =
+      threadCanStartHandoff(activeThread.handoff) && readCanMoveThreads(activeThread.environmentId);
+    const handoffActionDisabled =
+      !threadRuntimeCanArchive(activeThread.runtime) ||
+      !readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope);
+    if (canMoveActiveThread) {
+      if (!hasContinueElsewhereMenuAction) {
+        actionItems.push({
+          kind: "action",
+          value: "action:continue-elsewhere",
+          searchTerms: ["continue", "move", "cloud", "machine", "handoff", "remote"],
+          title: gt`Continue on Cloud or another machine…`,
+          disabled: handoffActionDisabled,
+          icon: <MonitorUpIcon className={ITEM_ICON_CLASS} />,
+          run: async () => {
+            openThreadHandoffDialog(threadRef);
+          },
+        });
+      }
+      if (activeThread.cloudExecution != null) {
+        actionItems.push({
+          kind: "action",
+          value: "action:pull-thread-to-local",
+          searchTerms: ["pull", "local", "cloud", "handoff", "move"],
+          title: gt`Pull thread to local…`,
+          disabled: handoffActionDisabled,
+          icon: <MonitorIcon className={ITEM_ICON_CLASS} />,
+          run: async () => {
+            openThreadHandoffDialog(threadRef);
+          },
+        });
+      } else {
+        actionItems.push({
+          kind: "action",
+          value: "action:move-thread-to-cloud",
+          searchTerms: ["cloud", "move", "remote", "handoff"],
+          title: gt`Move thread to Cloud…`,
+          disabled: handoffActionDisabled,
+          icon: <EnvironmentMachineIcon kind="cloud" className={ITEM_ICON_CLASS} />,
+          run: async () => {
+            openThreadHandoffDialog(threadRef);
+          },
+        });
+      }
+    }
+    if (activeThread.cloudExecution != null) {
+      const modelInstanceId =
+        activeThread.runtime?.providerInstanceId ?? activeThread.modelSelection.instanceId;
+      const providerStatus = readEnvironmentProviders(activeThread.environmentId)?.find(
+        (candidate) => candidate.instanceId === modelInstanceId,
+      );
+      const providerInstances = activeThreadServerConfig?.settings.providerInstances;
+      const providerConfig =
+        providerInstances !== undefined && Object.hasOwn(providerInstances, modelInstanceId)
+          ? providerInstances[modelInstanceId]?.config
+          : undefined;
+      const defaultServerUrl = readProviderConfigStringField(providerConfig, "serverUrl");
+      const activeProviderThread = activeThreadProjection?.providerThreads.find(
+        (candidate) => candidate.id === activeThreadProjection.thread.activeProviderThreadId,
+      );
+      const activeCloudSessionUrl = sanitizeCloudUrl(
+        resolveCloudSessionUrl(
+          providerStatus
+            ? {
+                cloudCapabilities: providerStatus.cloudCapabilities,
+                cloudEnvironments: providerStatus.cloudEnvironments,
+                ...(defaultServerUrl ? { defaultServerUrl } : {}),
+              }
+            : null,
+          activeThread.cloudExecution,
+          activeProviderThread?.nativeMetadata?.cloudSessionUrl ?? null,
+        ),
+      );
+      if (activeCloudSessionUrl !== null) {
+        actionItems.push({
+          kind: "action",
+          value: "action:open-in-cloud",
+          searchTerms: ["cloud", "open", "remote", "session", "browser", "external"],
+          title: gt`Open in Cloud`,
+          icon: <ExternalLinkIcon className={ITEM_ICON_CLASS} />,
+          run: async () => {
+            window.open(activeCloudSessionUrl, "_blank", "noopener,noreferrer");
+          },
+        });
+      }
+    }
+  }
+
+  actionItems.push(
+    ...currentThreadActionItems.map((item) =>
+      item.value === "thread-action:continue-elsewhere"
+        ? {
+            ...item,
+            searchTerms: [
+              ...item.searchTerms,
+              "continue",
+              "move",
+              "cloud",
+              "machine",
+              "handoff",
+              "remote",
+            ],
+          }
+        : item,
+    ),
+  );
 
   actionItems.push({
     kind: "action",

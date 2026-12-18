@@ -6,6 +6,7 @@ import {
   type AcpRegistryProbeModel,
   type CustomModelSetting,
   type ServerProvider,
+  type ServerProviderCloudCapabilities,
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { AcpRegistrySettings } from "../settings.ts";
@@ -32,7 +33,9 @@ import {
   makeLazyProviderTextGeneration,
 } from "@t3tools/provider-core/server/lazyAdapter";
 import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
 import type { AcpRegistryAdapterDriverEnv } from "./adapter.ts";
+import { makeAcpRegistryCloudAdapterV2 } from "./cloudAdapter.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
@@ -309,6 +312,19 @@ interface SnapshotIdentity {
   readonly continuationKey: string;
 }
 
+const ACP_REGISTRY_CLOUD_CAPABILITIES: ServerProviderCloudCapabilities = {
+  supported: true,
+  executionMode: "remote_server",
+  environmentIdKind: "remote_url",
+  supportsDefaultEnvironment: false,
+  supportsAccountEnvironmentSync: false,
+  supportsCreateEnvironment: false,
+  supportsRepoMatching: false,
+  supportsLiveSessionUrl: false,
+  supportsCancel: true,
+  supportsCreateConfig: false,
+};
+
 function baseSnapshot(
   input: SnapshotIdentity & {
     readonly settings: AcpRegistrySettings;
@@ -370,6 +386,7 @@ function baseSnapshot(
         }),
     slashCommands: input.probe?.slashCommands ?? [],
     skills: input.probe?.skills ?? [],
+    cloudCapabilities: ACP_REGISTRY_CLOUD_CAPABILITIES,
   };
 }
 
@@ -709,7 +726,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       environment,
       hostEnvironment,
     );
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const localOrchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
@@ -723,6 +740,16 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
           enabled,
           config,
         }),
+    });
+    const cloudOrchestrationAdapter = yield* makeAcpRegistryCloudAdapterV2({
+      instanceId,
+      displayName: displayName ?? (effectiveConfig.agentId || "ACP"),
+      settings: effectiveConfig,
+      environment: processEnvironment,
+    });
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localOrchestrationAdapter,
+      cloud: cloudOrchestrationAdapter,
     });
     const readinessInput = {
       ...identity,

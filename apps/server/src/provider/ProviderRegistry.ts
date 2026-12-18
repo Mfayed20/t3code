@@ -2,9 +2,14 @@ import {
   defaultInstanceIdForDriver,
   isProviderWorkspaceSnapshotCurrent,
   isProviderWorkspaceSnapshotPending,
+  type ProviderCloudEnvironmentsCreateInput,
+  type ProviderCloudEnvironmentsCreateResult,
+  type ProviderCloudEnvironmentsListInput,
+  type ProviderCloudEnvironmentsListResult,
   ProviderDriverKind,
   type ProviderInstanceId,
   type ProviderRuntimeModeLimit,
+  ProviderSetupError,
   type SecretReference,
   type ServerProvider,
   type ServerProviderUpdateState,
@@ -159,6 +164,14 @@ export class ProviderRegistry extends Context.Service<
       readonly state: ServerProviderUpdateState | null;
       readonly targetVersion?: string | undefined;
     }) => Effect.Effect<ReadonlyArray<ServerProvider>>;
+
+    readonly listCloudEnvironments: (
+      input: ProviderCloudEnvironmentsListInput,
+    ) => Effect.Effect<ProviderCloudEnvironmentsListResult, ProviderSetupError>;
+
+    readonly createCloudEnvironment: (
+      input: ProviderCloudEnvironmentsCreateInput,
+    ) => Effect.Effect<ProviderCloudEnvironmentsCreateResult, ProviderSetupError>;
 
     readonly streamChanges: Stream.Stream<ReadonlyArray<ServerProvider>>;
   }
@@ -1724,6 +1737,92 @@ export const layer = Layer.effect(
       if (instance) yield* refreshOneUsage(instance, fresh);
     });
 
+    const listCloudEnvironments = Effect.fn("ProviderRegistry.listCloudEnvironments")(function* (
+      input: ProviderCloudEnvironmentsListInput,
+    ) {
+      const instance = yield* instanceRegistry.getInstance(input.instanceId);
+      if (!instance || !instance.enabled) {
+        return yield* new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "cloud-environments-list",
+          detail: instance ? "This provider is disabled." : "Provider instance not found.",
+        });
+      }
+      if (instance.cloudEnvironments === undefined) {
+        return yield* new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "cloud-environments-list",
+          detail: "This provider does not support cloud environment discovery.",
+        });
+      }
+      const result = yield* instance.cloudEnvironments
+        .list(input.refresh === undefined ? undefined : { refresh: input.refresh })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new ProviderSetupError({
+                instanceId: input.instanceId,
+                operation: "cloud-environments-list",
+                detail: error.detail,
+                cause: error,
+              }),
+          ),
+        );
+      if (input.refresh === true) {
+        yield* refreshInstance(input.instanceId).pipe(Effect.ignoreCause({ log: true }));
+      } else {
+        const current = (yield* Ref.get(providersRef)).find(
+          (candidate) => candidate.instanceId === input.instanceId,
+        );
+        if (current && !Equal.equals(current.cloudEnvironments ?? [], result.environments)) {
+          yield* updateProviders((providers) =>
+            providers.map((candidate) =>
+              candidate.instanceId === input.instanceId
+                ? { ...candidate, cloudEnvironments: result.environments }
+                : candidate,
+            ),
+          );
+        }
+      }
+      return result;
+    });
+
+    const createCloudEnvironment = Effect.fn("ProviderRegistry.createCloudEnvironment")(function* (
+      input: ProviderCloudEnvironmentsCreateInput,
+    ) {
+      const instance = yield* instanceRegistry.getInstance(input.instanceId);
+      if (!instance || !instance.enabled) {
+        return yield* new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "cloud-environments-create",
+          detail: instance ? "This provider is disabled." : "Provider instance not found.",
+        });
+      }
+      if (instance.cloudEnvironments?.create === undefined) {
+        return yield* new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "cloud-environments-create",
+          detail: "This provider does not support creating cloud environments.",
+        });
+      }
+      const { instanceId: _instanceId, ...request } = input;
+      const result = yield* instance.cloudEnvironments.create(request).pipe(
+        Effect.mapError(
+          (error) =>
+            new ProviderSetupError({
+              instanceId: input.instanceId,
+              operation: "cloud-environments-create",
+              detail: error.detail,
+              cause: error,
+            }),
+        ),
+      );
+      if (result.environment) {
+        yield* refreshInstance(input.instanceId).pipe(Effect.ignoreCause({ log: true }));
+      }
+      return result;
+    });
+
     return {
       getProviders: Ref.get(providersRef),
       refresh: (provider?: ProviderDriverKind) =>
@@ -1755,6 +1854,8 @@ export const layer = Layer.effect(
         ),
       getProviderMaintenanceCapabilitiesForInstance,
       setProviderMaintenanceActionState,
+      listCloudEnvironments,
+      createCloudEnvironment,
       get streamChanges() {
         return Stream.fromPubSub(changesPubSub);
       },
@@ -1791,6 +1892,24 @@ export const layerEmpty: Layer.Layer<ProviderRegistry> = Layer.succeed(
     setProviderMaintenanceActionState: Effect.fn(
       "ProviderRegistry.setProviderMaintenanceActionState",
     )(() => Effect.succeed([])),
+    listCloudEnvironments: Effect.fn("ProviderRegistry.listCloudEnvironments")((input) =>
+      Effect.fail(
+        new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "cloud-environments-list",
+          detail: "Provider instance not found.",
+        }),
+      ),
+    ),
+    createCloudEnvironment: Effect.fn("ProviderRegistry.createCloudEnvironment")((input) =>
+      Effect.fail(
+        new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "cloud-environments-create",
+          detail: "Provider instance not found.",
+        }),
+      ),
+    ),
     streamChanges: Stream.empty,
   }),
 );

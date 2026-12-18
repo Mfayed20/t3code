@@ -43,6 +43,8 @@ import {
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
+import { makePiCloudAdapterV2 } from "./cloudAdapter.ts";
 
 const decodePiSettings = Schema.decodeSync(PiSettings);
 
@@ -122,7 +124,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
       ),
     );
 
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const localAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(PiProviderCapabilities),
@@ -137,6 +139,14 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
           enabled,
           config,
         }),
+    });
+    const cloudAdapter = yield* makePiCloudAdapterV2({
+      instanceId,
+      environment: processEnv,
+    });
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localAdapter,
+      cloud: cloudAdapter,
     });
     const textGeneration = yield* makeLazyProviderTextGeneration({
       driver: DRIVER_KIND,

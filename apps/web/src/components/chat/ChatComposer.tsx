@@ -494,6 +494,7 @@ export interface ChatComposerHandle {
 export interface ChatComposerProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
+  providerEnvironmentId?: EnvironmentId | undefined;
   canOperateThread: boolean;
   attachmentUploadsCapabilityKnown: boolean;
   supportsAttachmentUploads: boolean;
@@ -549,6 +550,7 @@ export interface ChatComposerProps {
 
   runtimeMode: RuntimeMode;
   defaultRuntimeMode?: RuntimeMode;
+  isCloudExecution?: boolean;
 
   lockedProvider: ProviderDriverKind | null;
   providerStatuses: ServerProvider[];
@@ -1273,18 +1275,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     canManageProviders && managedPolicy?.limits?.providers?.allowedDrivers?.length !== 0;
   const runtimeModeLimitsFor = runtimeModeLimitsTarget(
     environmentId,
-    draftRuntimeModeLimitsInstance(selectedProviderEntry?.instanceId, multipleModelSelections),
+    draftRuntimeModeLimitsInstance(
+      props.isCloudExecution ? undefined : selectedProviderEntry?.instanceId,
+      multipleModelSelections,
+    ),
     gitCwd,
   );
   const runtimeModeLimits = useProviderRuntimeModeLimits(runtimeModeLimitsFor);
   const { modes: compatibleRuntimeModes, mode: compatibleRuntimeMode } =
     resolveCompatibleRuntimeMode(
       runtimeMode,
-      draftSupportedRuntimeModes(
-        selectedProviderEntry?.snapshot.supportedRuntimeModes,
-        multipleModelSelections,
-        providerStatuses,
-      ),
+      props.isCloudExecution
+        ? (["full-access"] as const)
+        : draftSupportedRuntimeModes(
+            selectedProviderEntry?.snapshot.supportedRuntimeModes,
+            multipleModelSelections,
+            providerStatuses,
+          ),
     );
   // Modes above an administrator's ceiling, or that the provider cannot run in this folder,
   // stay listed, disabled with the reason.
@@ -1324,7 +1331,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : NO_PROVIDER_SLASH_COMMANDS;
   const { refresh: refreshWorkspaceSnapshotOnTyping, scanning: workspaceSkillsScanning } =
     useProviderWorkspaceSnapshotRefresh({
-      environmentId,
+      environmentId: props.providerEnvironmentId ?? environmentId,
       gitCwd,
       instanceId: selectedProviderEntry?.instanceId,
     });
@@ -1528,6 +1535,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
     slashCommandAtPromptStart,
+    isCloudExecution: props.isCloudExecution === true,
     selectedProvider,
     selectedProviderSkills:
       composerTrigger &&
@@ -2658,6 +2666,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     if (item.type === "provider-slash-command") {
+      if (item.localOnly === true) {
+        toastManager.add({
+          type: "info",
+          title: gt`/${{ command: item.command.name }} only runs in local sessions`,
+          description: gt`Switch back to a local session to use this provider command.`,
+        });
+        setComposerHighlightedItemId(null);
+        return;
+      }
       if (
         item.command.name === USAGE_LIMITS_COMMAND.name &&
         onUsageLimitsCommand &&
@@ -3347,6 +3364,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         selectedInstanceId={selectedInstanceId}
         selectedModel={selectedModel}
         selectedProviderModels={selectedProviderModels}
+        isCloudExecution={props.isCloudExecution === true}
+        cloudExecutionMode={selectedProviderStatus?.cloudCapabilities?.executionMode}
         composerModelOptions={composerModelOptions}
         reportedModelSelection={reportedModelSelection}
         promptUltrathink={promptUltrathink}
@@ -3367,7 +3386,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onAddProvider={canAddProvider ? openAddProvider : undefined}
         providerCatalogPending={providerCatalogPending}
         isSendBusy={isSendBusy}
-        multipleModelsEnabled={routeKind === "draft" && supportsMultipleModels}
+        multipleModelsEnabled={
+          routeKind === "draft" && supportsMultipleModels && !props.isCloudExecution
+        }
         multipleModelSelections={multipleModelSelections}
         onMultipleModelSelectionsChange={handleMultipleModelSelectionsChangeStable}
         selectedModelSelection={selectedModelSelection}
@@ -3600,8 +3621,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
   };
 
-  const resolveFolderTarget = (trustSavedLoopback = true) =>
-    folderDropTarget({
+  const resolveFolderTarget = (trustSavedLoopback = true): FolderDropTarget => {
+    if (props.isCloudExecution === true) return "remote";
+    return folderDropTarget({
       trustSavedLoopback,
       localEnvironmentDisabled: isLocalEnvironmentDisabled(),
       environmentId,
@@ -3618,6 +3640,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               typeof bootstrap.runningDistro === "string",
           ) === true,
     });
+  };
 
   const resolveBackendPath = async (
     path: string,
@@ -3636,6 +3659,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activePendingProgress.activeQuestion.minSelections !== undefined;
 
   const canUseLocalFileFallback = (target: FolderDropTarget = resolveFolderTarget()) =>
+    props.isCloudExecution !== true &&
     canFallbackLocalFileToPath({
       runtimeMode: compatibleRuntimeMode,
       runtimeModeCeilingDenial,
@@ -3785,6 +3809,36 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const addComposerAttachmentsAndFocus = (files: File[]) => {
     if (speechInput.freezesEditor) return;
+    if (props.isCloudExecution === true) {
+      const hasUnsupportedBinary = files.some((file) => {
+        if (file.type.startsWith("image/") || file.type.startsWith("text/")) return false;
+        if (
+          file.type === "application/json" ||
+          file.type === "application/xml" ||
+          file.type === "application/javascript" ||
+          file.type === "application/typescript" ||
+          file.type === "application/x-yaml" ||
+          file.type === "application/toml"
+        ) {
+          return false;
+        }
+        if (
+          /\.(?:txt|md|markdown|json|yaml|yml|toml|xml|csv|tsv|sql|sh|bash|zsh|ps1|py|js|jsx|ts|tsx|mjs|cjs|rs|go|java|kt|c|h|cc|cpp|hpp|cs|rb|php|swift|scala|html|css|scss|less|svg|env|ini|cfg|conf|log|diff|patch)$/i.test(
+            file.name,
+          )
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (hasUnsupportedBinary) {
+        toastManager.add({
+          type: "info",
+          title: gt`Binary attachments may not be readable in Cloud sessions`,
+          description: gt`Images and text or code files are forwarded to Cloud; other binary files remain local.`,
+        });
+      }
+    }
     const draftKey = attachmentTargetKeyRef.current;
     // Inserting a chip refocuses the editor after the draft renders. Intake can finish after a
     // switch to another chat; leave that chat's focus alone.
@@ -3869,7 +3923,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (target === "remote") {
       toastManager.add({
         type: "error",
-        title: gt`Folders can only be referenced on a server running on this computer`,
+        title:
+          props.isCloudExecution === true
+            ? gt`Local folders can't be referenced in Cloud sessions`
+            : gt`Folders can only be referenced on a server running on this computer`,
       });
       return;
     }
@@ -3892,6 +3949,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // The picker returns a path on this computer, so it is offered under the same rule as dropped
   // folders. It refuses to open while the local environment is off, even for a loopback server.
   const canPickLocalFolder =
+    props.isCloudExecution !== true &&
     pickFolder !== undefined &&
     !localEnvironmentDisabledAtMount &&
     folderDropTarget({
@@ -5099,6 +5157,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   isLoading={isComposerMenuLoading}
                   triggerKind={composerTriggerKind}
                   emptyStateText={composerMenuEmptyState}
+                  isCloudExecution={props.isCloudExecution === true}
                   activeItemId={activeComposerMenuItem?.id ?? null}
                   onHighlightedItemChange={onComposerMenuItemHighlightedStable}
                   onSelect={onSelectComposerItemStable}

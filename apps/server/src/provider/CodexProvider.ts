@@ -156,6 +156,18 @@ const CODEX_PRESENTATION = {
   displayName: "Codex",
   showInteractionModeToggle: true,
   reportsContextWindow: true,
+  cloudCapabilities: {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "environment_id",
+    supportsDefaultEnvironment: true,
+    supportsAccountEnvironmentSync: true,
+    supportsCreateEnvironment: false,
+    supportsRepoMatching: true,
+    supportsLiveSessionUrl: true,
+    supportsCancel: true,
+    supportsCreateConfig: false,
+  },
 } as const;
 
 export interface CodexAppServerProviderSnapshot {

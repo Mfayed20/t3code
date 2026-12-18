@@ -875,4 +875,32 @@ it.layer(layerUpdate)("OpenCodeDriver updates", (it) => {
         assert.include(serverStarts, "start", "the OpenCode 2 adapter starts its server");
       }),
   );
+
+  it.effect(
+    "stamps remote_server cloudCapabilities and sets supportsDefaultEnvironment based on serverUrl",
+    () =>
+      Effect.gen(function* () {
+        const localOnly = yield* create({}, noHttp);
+        const localSnapshot = yield* localOnly.snapshot.getSnapshot;
+        assert.deepStrictEqual(localSnapshot.cloudCapabilities, {
+          supported: true,
+          executionMode: "remote_server",
+          environmentIdKind: "remote_url",
+          supportsDefaultEnvironment: false,
+          supportsAccountEnvironmentSync: false,
+          supportsCreateEnvironment: false,
+          supportsRepoMatching: false,
+          supportsLiveSessionUrl: true,
+          supportsCancel: true,
+          supportsCreateConfig: false,
+        });
+
+        const withDefaultUrl = yield* create(
+          { serverUrl: "https://opencode.example.com:4096" },
+          noHttp,
+        );
+        const defaultUrlSnapshot = yield* withDefaultUrl.snapshot.getSnapshot;
+        assert.strictEqual(defaultUrlSnapshot.cloudCapabilities?.supportsDefaultEnvironment, true);
+      }),
+  );
 });

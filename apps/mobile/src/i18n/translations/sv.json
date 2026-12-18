@@ -14395,5 +14395,22 @@
   "1200e62a6d540c14": [["hop"], " · Inte kontrollerad"],
   "35191466396e93e0": ["+", ["percent"], " % nu"],
   "eb1790e015a8b351": ["+", ["percent"], " % Återställs strax"],
-  "8e371011c030c973": ["+", ["percent"], " % om ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], " % om ", ["duration"]],
+  "c1899370994a56c8": "Leverantör",
+  "33f7f3f8649c9453": [["name"], " moln"],
+  "48bf962ad83929e2": "Spara en fjärrserver-URL för att köra sessioner på distans.",
+  "25e1259c80eff54d": "Spara en fjärr-SSH-värd (ssh://user@host/path eller user@host:/path) där den här CLI:n är installerad.",
+  "e28b291c840d103f": "Skapa ett fjärrmolnprojekt för den här arbetsytan eller länka ett befintligt projekt-ID.",
+  "670079c14f56b5e0": "Ange en repository-slug (owner/repo) för molnkörning.",
+  "9d62f5631b3c79fc": "Skapa en ny molnmiljö i ditt konto eller länka ett befintligt ID.",
+  "8b5d67d9d1d99d42": "Synkronisera miljöer från ditt konto eller länka ett befintligt miljö-ID.",
+  "54e672ad8f6dd692": "Fjärr-URL",
+  "a0d446ec2a6e4694": "Slutpunkts-URL för fjärrserver vid molnkörning.",
+  "d92ea7871de1c94e": "SSH-mål",
+  "74470858036b40ff": "Fjärr-SSH-destination (ssh://user@host/path eller user@host:/path).",
+  "d4159bb2f32975bc": "Molnprojekt",
+  "d870b64a62b9f59a": "Valfri molnprojektidentifierare som skickas till leverantörens CLI.",
+  "948c9e52d99fcded": "Repository-slug (owner/repo) som används för molnkörning.",
+  "8325b5548b46fcee": "Miljö-ID",
+  "87221ca9dff86196": "Valfri molnmiljöidentifierare som skickas till leverantörens CLI."
 }

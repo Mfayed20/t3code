@@ -52,6 +52,7 @@ import {
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
+import { ThreadCloudExecution } from "./environment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
@@ -188,9 +189,32 @@ const OrchestrationV2ThreadHandoffBundle = Schema.Struct({
   snapshot: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
 });
 
+export const ThreadHandoffGitSyncMode = Schema.Literals(["none", "push", "commit_push"]);
+export type ThreadHandoffGitSyncMode = typeof ThreadHandoffGitSyncMode.Type;
+
+export const ThreadHandoffCloudTarget = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  driver: Schema.String,
+  /** `null` moves a Cloud thread back to Local execution on this device; object switches to Cloud. */
+  cloudExecution: Schema.NullOr(ThreadCloudExecution),
+  repo: Schema.optionalKey(Schema.String),
+  source: Schema.optionalKey(Schema.Literals(["account", "manual"])),
+});
+export type ThreadHandoffCloudTarget = typeof ThreadHandoffCloudTarget.Type;
+
+/** Unpushed local Git work left on the source workspace when a thread moved to Cloud. */
+export const OrchestrationV2CloudHandoffOrigin = Schema.Struct({
+  sourceThreadId: ThreadId,
+  skippedLocalGitSync: Schema.Boolean,
+  sourceCwd: Schema.optionalKey(TrimmedNonEmptyString),
+  sourceBranch: Schema.optionalKey(GitRefName),
+});
+export type OrchestrationV2CloudHandoffOrigin = typeof OrchestrationV2CloudHandoffOrigin.Type;
+
 /**
- * A thread moving to a linked environment. `pending` waits for the thread's turn to end;
- * `departing` takes no new runs; `departed` continues there as `threadId` and only reads here.
+ * A thread moving to a linked environment or Cloud execution environment. `pending` waits for the
+ * thread's turn to end; `departing` takes no new runs; `departed` continues there as `threadId`
+ * and only reads here.
  */
 export const OrchestrationV2ThreadHandoff = Schema.Union([
   Schema.Struct({
@@ -202,6 +226,10 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     continuationPrompt: Schema.optional(Schema.String),
     /** When the user accepted, as ISO text; a message after it keeps the thread here. */
     acceptedAt: Schema.optional(Schema.String),
+    cloudTarget: Schema.optionalKey(ThreadHandoffCloudTarget),
+    gitSyncMode: Schema.optionalKey(ThreadHandoffGitSyncMode),
+    pullCloudBranch: Schema.optionalKey(Schema.Boolean),
+    cloudBranch: Schema.optionalKey(GitRefName),
   }),
   Schema.Struct({
     state: Schema.Literal("departing"),
@@ -213,6 +241,10 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     confirmingImport: Schema.optionalKey(Schema.Literal(true)),
     sentBundle: Schema.optionalKey(OrchestrationV2ThreadHandoffBundle),
     sentScratch: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+    cloudTarget: Schema.optionalKey(ThreadHandoffCloudTarget),
+    gitSyncMode: Schema.optionalKey(ThreadHandoffGitSyncMode),
+    pullCloudBranch: Schema.optionalKey(Schema.Boolean),
+    cloudBranch: Schema.optionalKey(GitRefName),
   }),
   Schema.Struct({
     state: Schema.Literal("departed"),
@@ -220,6 +252,9 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     environmentId: EnvironmentId,
     label: Schema.String,
     threadId: ThreadId,
+    skippedLocalGitSync: Schema.optionalKey(Schema.Boolean),
+    sourceCwd: Schema.optionalKey(Schema.String),
+    sourceBranch: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({
     state: Schema.Literal("failed"),
@@ -653,6 +688,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
+  cloudHandoffOrigin: Schema.optional(Schema.NullOr(OrchestrationV2CloudHandoffOrigin)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
@@ -985,6 +1022,8 @@ export const OrchestrationV2Run = Schema.Struct({
   workspacePreparation: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
   /** Starts a new provider conversation; earlier runs stay visible but never reach the provider. */
   freshContext: Schema.optional(Schema.Boolean),
+  /** Queued switch of Cloud execution target applied when this run starts. */
+  targetCloudExecution: Schema.optionalKey(Schema.NullOr(ThreadCloudExecution)),
   /** The JSON Schema of the result this run was asked to return as data. */
   outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   /**
@@ -1388,6 +1427,12 @@ export const OrchestrationV2ProviderThreadNativeMetadata = Schema.Struct({
   ),
   /** MCP app notes already in the Claude session's history: note key to a digest of its text. */
   claudeDeliveredAppContext: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** Live Cloud session URL reported by the provider (credential-redacted). */
+  cloudSessionUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
+  /** Remote Git branch created or tracked by the Cloud session. */
+  cloudBranch: Schema.optional(GitRefName),
+  /** Pull request URL opened by the Cloud session (credential-redacted). */
+  cloudPrUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
 });
 export type OrchestrationV2ProviderThreadNativeMetadata =
   typeof OrchestrationV2ProviderThreadNativeMetadata.Type;
@@ -2794,6 +2839,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
+  cloudHandoffOrigin: Schema.optional(Schema.NullOr(OrchestrationV2CloudHandoffOrigin)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2885,6 +2932,8 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
+  cloudExecution: OrchestrationV2ThreadShell.fields.cloudExecution,
+  cloudHandoffOrigin: OrchestrationV2ThreadShell.fields.cloudHandoffOrigin,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
@@ -3561,6 +3610,7 @@ export const OrchestrationV2Command = Schema.Union([
     toolOverrides: Schema.optional(ThreadToolOverrides),
     /** The group the new thread starts in. Ignored while Thread groups is off. */
     group: Schema.optional(ThreadGroup),
+    cloudExecution: Schema.optional(ThreadCloudExecution),
     /** Only the server sets this; a client's thread.create never carries one. */
     linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
     /** Only the server sets this, with `linkOrigin`, for a linked environment's delegated task. */
@@ -3747,6 +3797,10 @@ export const OrchestrationV2Command = Schema.Union([
     limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecoveryUpdate)),
     /** Link (object) or unlink (null) a pull request; absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
+    /** Switch Cloud execution target (object) or return to Local (null); absent leaves it unchanged. */
+    cloudExecution: Schema.optional(Schema.NullOr(ThreadCloudExecution)),
+    /** Set or clear pending local-to-Cloud Git sync recovery metadata; absent leaves it unchanged. */
+    cloudHandoffOrigin: Schema.optional(Schema.NullOr(OrchestrationV2CloudHandoffOrigin)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.link"),
@@ -3854,6 +3908,7 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     modelSelection: ModelSelection,
+    cloudExecution: Schema.optional(Schema.NullOr(ThreadCloudExecution)),
   }),
   Schema.Struct({
     type: Schema.Literal("provider-session.detach"),
@@ -3884,6 +3939,7 @@ export const OrchestrationV2Command = Schema.Union([
     attachments: Schema.Array(ChatAttachment),
     titleSeed: Schema.optional(TrimmedNonEmptyString),
     modelSelection: Schema.optional(ModelSelection),
+    cloudExecution: Schema.optional(Schema.NullOr(ThreadCloudExecution)),
     sourcePlanRef: Schema.optional(Schema.Struct({ threadId: ThreadId, planId: PlanId })),
     restartContinuationOfRunId: Schema.optional(RunId),
     usageLimitContinuationOfRunId: Schema.optional(RunId),
@@ -4064,6 +4120,7 @@ export const OrchestrationV2Command = Schema.Union([
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
+    cloudExecution: Schema.optional(ThreadCloudExecution),
     // Defaults to settled_only; fire-and-forget wakes require always.
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
     createdAt: Schema.optional(Schema.DateTimeUtc),
@@ -4103,6 +4160,7 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     modelSelection: ModelSelection,
+    cloudExecution: Schema.optional(Schema.NullOr(ThreadCloudExecution)),
   }),
 ]);
 export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
@@ -4535,6 +4593,7 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   ]),
   /** The group a new thread starts in. Ignored for an existing thread or while Thread groups is off. */
   group: Schema.optional(ThreadGroup),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
   initialMessage: Schema.optional(
     Schema.Struct({
       messageId: Schema.optional(MessageId),

@@ -283,6 +283,46 @@ export const McpStartupFailure = Schema.Struct({
 });
 export type McpStartupFailure = typeof McpStartupFailure.Type;
 
+export const CloudEnvironmentNetworkAccess = Schema.Literals(["limited", "full", "none"]);
+export type CloudEnvironmentNetworkAccess = typeof CloudEnvironmentNetworkAccess.Type;
+
+export const CloudEnvironmentIdKind = Schema.Literals([
+  "environment_id",
+  "project_id",
+  "repo_slug",
+  "remote_url",
+  "ssh_target",
+]);
+export type CloudEnvironmentIdKind = typeof CloudEnvironmentIdKind.Type;
+
+export const CloudExecutionMode = Schema.Literals(["native_cloud", "remote_server", "remote_ssh"]);
+export type CloudExecutionMode = typeof CloudExecutionMode.Type;
+
+export const ServerProviderCloudCapabilities = Schema.Struct({
+  supported: Schema.Boolean,
+  executionMode: CloudExecutionMode,
+  environmentIdKind: CloudEnvironmentIdKind,
+  supportsDefaultEnvironment: Schema.Boolean,
+  supportsAccountEnvironmentSync: Schema.Boolean,
+  supportsCreateEnvironment: Schema.Boolean,
+  supportsRepoMatching: Schema.Boolean,
+  supportsLiveSessionUrl: Schema.Boolean,
+  supportsCancel: Schema.optionalKey(Schema.Boolean),
+  supportsCreateConfig: Schema.optionalKey(Schema.Boolean),
+});
+export type ServerProviderCloudCapabilities = typeof ServerProviderCloudCapabilities.Type;
+
+export const ServerProviderCloudEnvironment = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  repo: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
+  networkAccess: Schema.optionalKey(CloudEnvironmentNetworkAccess),
+  isDefault: Schema.optionalKey(Schema.Boolean),
+  source: Schema.Literals(["account", "settings"]),
+  url: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
+});
+export type ServerProviderCloudEnvironment = typeof ServerProviderCloudEnvironment.Type;
+
 export const ServerProvider = Schema.Struct({
   mcpStartupFailures: Schema.optionalKey(Schema.Array(McpStartupFailure)),
   // Only instanceId is stable enough for provider routing.
@@ -355,6 +395,8 @@ export const ServerProvider = Schema.Struct({
    */
   workspaceRescannedAt: Schema.optionalKey(IsoDateTime),
   usageLimits: Schema.optional(ServerProviderUsageLimits),
+  cloudEnvironments: Schema.optionalKey(Schema.Array(ServerProviderCloudEnvironment)),
+  cloudCapabilities: Schema.optionalKey(ServerProviderCloudCapabilities),
   versionAdvisory: Schema.optionalKey(ServerProviderVersionAdvisory),
   compatibilityAdvisory: Schema.optionalKey(ServerProviderCompatibilityAdvisory),
   updateState: Schema.optionalKey(ServerProviderUpdateState),

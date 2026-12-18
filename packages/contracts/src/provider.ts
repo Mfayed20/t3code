@@ -8,7 +8,9 @@ import {
 } from "./chatAttachment.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ProviderInteractionMode } from "./providerPolicy.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
 import { SignInUrl } from "./providerSetup.ts";
+import { CloudEnvironmentNetworkAccess, ServerProviderCloudEnvironment } from "./server.ts";
 
 export const ProviderSendTurnInput = Schema.Struct({
   threadId: ThreadId,
@@ -172,3 +174,44 @@ export class ProviderUploadFeedbackError extends Schema.TaggedError<ProviderUplo
     return `Failed to upload feedback for thread ${this.threadId}.`;
   }
 }
+
+export const ProviderCloudEnvironmentsListInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  refresh: Schema.optionalKey(Schema.Boolean),
+});
+export type ProviderCloudEnvironmentsListInput = typeof ProviderCloudEnvironmentsListInput.Type;
+
+export const ProviderCloudEnvironmentsListResult = Schema.Struct({
+  environments: Schema.Array(ServerProviderCloudEnvironment),
+  portalUrl: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
+  canCreateInApp: Schema.Boolean,
+  note: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(1_000))),
+});
+export type ProviderCloudEnvironmentsListResult = typeof ProviderCloudEnvironmentsListResult.Type;
+
+export const ProviderCloudEnvironmentVariableInput = Schema.Struct({
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  value: Schema.String.check(Schema.isMaxLength(16_384)),
+});
+export type ProviderCloudEnvironmentVariableInput =
+  typeof ProviderCloudEnvironmentVariableInput.Type;
+
+export const ProviderCloudEnvironmentsCreateInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  networkAccess: Schema.optionalKey(CloudEnvironmentNetworkAccess),
+  setupScript: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32_768))),
+  environmentVariables: Schema.optionalKey(
+    Schema.Array(ProviderCloudEnvironmentVariableInput).check(Schema.isMaxLength(64)),
+  ),
+  cwd: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(4_096))),
+});
+export type ProviderCloudEnvironmentsCreateInput = typeof ProviderCloudEnvironmentsCreateInput.Type;
+
+export const ProviderCloudEnvironmentsCreateResult = Schema.Struct({
+  environment: Schema.optionalKey(ServerProviderCloudEnvironment),
+  portalUrl: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
+  note: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(1_000))),
+});
+export type ProviderCloudEnvironmentsCreateResult =
+  typeof ProviderCloudEnvironmentsCreateResult.Type;

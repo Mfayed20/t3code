@@ -1,4 +1,11 @@
-import { EnvironmentId, ProviderInstanceId, RunId, type VcsRef } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderInstanceId,
+  RunId,
+  type ServerProviderCloudCapabilities,
+  type VcsRef,
+} from "@t3tools/contracts";
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 import { dedupeRemoteBranchesWithLocalMatches } from "@t3tools/shared/git";
 import {
@@ -11,8 +18,17 @@ import {
   resolveLocalCheckoutBranchMismatch,
   sanitizeNewRefName,
   shouldIncludeBranchPickerItem,
+  shouldShowEnvironmentIndicator,
   isBranchHoldCurrent,
+  type CloudRunTarget,
 } from "./BranchToolbar.logic";
+import {
+  additionalCloudDefaultValue,
+  additionalCloudEnvironmentValue,
+  buildCloudTargetSelectItems,
+  resolveCloudTargetMenuState,
+  resolveCloudTargetSelectionValue,
+} from "./cloud/CloudTargetMenuItems";
 
 describe("resolveDraftEnvModeAfterBranchChange", () => {
   it("switches to local mode when returning from an existing worktree to the main worktree", () => {
@@ -292,5 +308,127 @@ describe("resolveConfirmedSelectedRef", () => {
     expect(resolveConfirmedSelectedRef(listed, refs === null ? null : { refs }).worktreePath).toBe(
       expected,
     );
+  });
+});
+
+describe("shouldShowEnvironmentIndicator", () => {
+  it("shows Run on on a single primary machine when a cloud-capable target is active", () => {
+    expect(
+      shouldShowEnvironmentIndicator({
+        activeEnvironment: { isPrimary: true },
+        canPickEnvironment: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowEnvironmentIndicator({
+        activeEnvironment: { isPrimary: true },
+        canPickEnvironment: false,
+        hasCloudTarget: true,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("resolveCloudTargetMenuState", () => {
+  const nativeCapabilities: ServerProviderCloudCapabilities = {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "environment_id",
+    supportsDefaultEnvironment: true,
+    supportsAccountEnvironmentSync: true,
+    supportsCreateEnvironment: false,
+    supportsCreateConfig: false,
+    supportsRepoMatching: true,
+    supportsLiveSessionUrl: true,
+  };
+
+  it("synthesizes a fallback item when an active cloud environment was removed from settings and resolves additional provider targets", () => {
+    const codexId = ProviderInstanceId.make("codex");
+    const claudeId = ProviderInstanceId.make("claudeAgent");
+    const primary: CloudRunTarget = {
+      instanceId: codexId,
+      driver: "codex",
+      providerLabel: "Codex Cloud",
+      cloudCapabilities: nativeCapabilities,
+      environments: [
+        {
+          id: "synced:env_current",
+          label: "Current Env",
+          environmentId: "env_current",
+          source: "account",
+          isDefault: true,
+        },
+      ],
+    };
+    const additional: ReadonlyArray<CloudRunTarget> = [
+      primary,
+      {
+        instanceId: claudeId,
+        driver: "claudeAgent",
+        providerLabel: "Claude Cloud",
+        cloudCapabilities: nativeCapabilities,
+        environments: [
+          {
+            id: "synced:env_claude",
+            label: "Claude Staging",
+            environmentId: "env_claude",
+            source: "account",
+          },
+        ],
+      },
+    ];
+
+    const state = resolveCloudTargetMenuState(
+      {
+        cloudRunTarget: primary,
+        additionalCloudRunTargets: additional,
+        cloudExecution: { environmentId: "env_removed", label: "Legacy Env" },
+      },
+      mSource,
+    );
+
+    expect(state.fallbackCloudItem).toEqual({
+      value: "cloud:env:env_removed",
+      label: "Codex Cloud · Legacy Env",
+      displayLabel: "Legacy Env",
+      environmentId: "env_removed",
+    });
+    expect(state.additionalTargets).toHaveLength(1);
+    expect(state.additionalTargets[0]?.target.instanceId).toBe(claudeId);
+
+    const selectItems = buildCloudTargetSelectItems(
+      {
+        cloudRunTarget: primary,
+        state,
+        showCreateCloudEnvironment: false,
+        showManageCloudEnvironments: false,
+        showContinueElsewhere: true,
+      },
+      mSource,
+    );
+    expect(selectItems.map((item) => item.value)).toEqual([
+      "cloud:default",
+      "cloud:env:env_current",
+      "cloud:env:env_removed",
+      additionalCloudDefaultValue(claudeId),
+      additionalCloudEnvironmentValue(claudeId, "env_claude"),
+      "action:continue-elsewhere",
+    ]);
+
+    expect(resolveCloudTargetSelectionValue(additionalCloudDefaultValue(claudeId), state)).toEqual({
+      kind: "additional",
+      providerInstanceId: claudeId,
+      cloudExecution: {},
+    });
+    expect(
+      resolveCloudTargetSelectionValue(
+        additionalCloudEnvironmentValue(claudeId, "env_claude"),
+        state,
+      ),
+    ).toEqual({
+      kind: "additional",
+      providerInstanceId: claudeId,
+      cloudExecution: { environmentId: "env_claude", label: "Claude Staging" },
+    });
   });
 });

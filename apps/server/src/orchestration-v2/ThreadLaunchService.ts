@@ -20,6 +20,7 @@ import {
   type OrchestrationV2ThreadLaunchInput,
   type ProviderDriverKind,
   type ProviderInteractionMode,
+  type ThreadCloudExecution,
   type ThreadGroup,
   type ThreadToolOverrides,
   ProjectId,
@@ -121,6 +122,7 @@ export interface ThreadLaunchInput {
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
+  readonly cloudExecution?: ThreadCloudExecution;
   readonly toolOverrides?: ThreadToolOverrides;
   /** The group a new thread starts in. */
   readonly group?: ThreadGroup;
@@ -1618,27 +1620,36 @@ const make = Effect.gen(function* () {
         yield* validateReusableThread(input, candidateThreadId);
       }
 
+      const effectiveRuntimeMode =
+        input.cloudExecution !== undefined ? ("full-access" as const) : input.runtimeMode;
       const workspaceStrategy: ThreadLaunchWorkspaceStrategy =
-        input.workspaceStrategy.type === "root" && Option.isNone(launchReceipt)
-          ? Option.match(
-              yield* managedFolders
-                .folderForThread({
-                  projectId: input.projectId,
-                  threadId: candidateThreadId,
-                  text: input.initialMessage?.text ?? input.title,
-                })
-                .pipe(Effect.mapError(mapError(input, "provision-worktree", candidateThreadId))),
-              {
-                onNone: () => input.workspaceStrategy,
-                onSome: (worktreePath) => ({ type: "existing_worktree", worktreePath }),
-              },
-            )
-          : input.workspaceStrategy;
-      const initialBranch = yield* Effect.interruptible(
-        launchBranch(workspaceStrategy, project.workspaceRoot),
-      );
+        input.cloudExecution !== undefined
+          ? { type: "root" }
+          : input.workspaceStrategy.type === "root" && Option.isNone(launchReceipt)
+            ? Option.match(
+                yield* managedFolders
+                  .folderForThread({
+                    projectId: input.projectId,
+                    threadId: candidateThreadId,
+                    text: input.initialMessage?.text ?? input.title,
+                  })
+                  .pipe(Effect.mapError(mapError(input, "provision-worktree", candidateThreadId))),
+                {
+                  onNone: () => input.workspaceStrategy,
+                  onSome: (worktreePath) => ({ type: "existing_worktree", worktreePath }),
+                },
+              )
+            : input.workspaceStrategy;
+      const initialBranch =
+        input.cloudExecution !== undefined
+          ? null
+          : yield* Effect.interruptible(launchBranch(workspaceStrategy, project.workspaceRoot));
       const initialWorktreePath =
-        workspaceStrategy.type === "existing_worktree" ? workspaceStrategy.worktreePath : null;
+        input.cloudExecution !== undefined
+          ? null
+          : workspaceStrategy.type === "existing_worktree"
+            ? workspaceStrategy.worktreePath
+            : null;
       const initialMessage =
         input.initialMessage === undefined
           ? undefined
@@ -1672,6 +1683,9 @@ const make = Effect.gen(function* () {
               commandId: input.commandId,
               threadId: candidateThreadId,
               expectedEmpty: true,
+              ...(input.cloudExecution === undefined
+                ? {}
+                : { cloudExecution: input.cloudExecution }),
             })
           : threads.dispatch({
               type: "thread.create",
@@ -1681,10 +1695,13 @@ const make = Effect.gen(function* () {
               title: input.title,
               ...(input.titleRenamed === true ? { titleRenamed: true } : {}),
               modelSelection: input.modelSelection,
-              runtimeMode: input.runtimeMode,
+              runtimeMode: effectiveRuntimeMode,
               interactionMode: input.interactionMode,
               branch: initialBranch,
               worktreePath: initialWorktreePath,
+              ...(input.cloudExecution === undefined
+                ? {}
+                : { cloudExecution: input.cloudExecution }),
               ...(input.toolOverrides === undefined ? {} : { toolOverrides: input.toolOverrides }),
               ...(input.group === undefined ? {} : { group: input.group }),
               ...(input.importedNativeThread === undefined
@@ -1735,6 +1752,9 @@ const make = Effect.gen(function* () {
               commandId: messageCommandId,
               threadId,
               modelSelection: input.modelSelection,
+              ...(input.cloudExecution === undefined
+                ? {}
+                : { cloudExecution: input.cloudExecution }),
               dispatchMode: { type: "defer_start", workspaceStrategy },
               createdBy: input.createdBy,
               creationSource: input.creationSource,
@@ -1746,7 +1766,7 @@ const make = Effect.gen(function* () {
               // launch into their own drafts, whatever modes those hold.
               input.createdBy === "agent"
                 ? Effect.provideService(DispatchModeLimit, {
-                    runtimeMode: input.runtimeMode,
+                    runtimeMode: effectiveRuntimeMode,
                     interactionMode: input.interactionMode,
                   })
                 : (effect) => effect,

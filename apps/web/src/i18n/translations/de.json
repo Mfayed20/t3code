@@ -8729,7 +8729,6 @@
   "a63790d180d14271": "Titel neu erzeugen",
   "9d28d58651b90271": "Als ungelesen markieren",
   "37217296b2d03faf": "In ein Projekt verschieben…",
-  "73b1134b02efda15": "Auf einem anderen Rechner fortsetzen…",
   "be9c6f9e4e9bd781": "In Projekt umwandeln",
   "662e3aee2fab6995": "Verhalten beim automatischen Erledigen",
   "b342eb56e62beedd": "Einstellungen folgen",
@@ -10000,8 +9999,6 @@
   "18d166056c1ab6ff": "Freigabe beenden",
   "7a2d510eac9e4587": "Gastlink abgelaufen",
   "a43197fc01c3931b": "Der Thread konnte nicht verschoben werden.",
-  "f8aff030f772cdeb": "Rechner, auf dem fortgesetzt wird",
-  "95aa1ee493ef0d9d": "Verknüpfte Rechner werden abgefragt…",
   "3142a6397a47397d": "Rechner auswählen",
   "bd89fcb9c155edd4": [["machine"], " (noch nicht verknüpft)"],
   "abb2b1c0ab8a69cf": [
@@ -10011,7 +10008,6 @@
   ],
   "0f07629ec19e8b16": "Auf diesem Rechner ist kein Projekt verfügbar.",
   "ecda9fcf706022e0": "Projekt hinzufügen und verschieben",
-  "f857fb59247dda45": "Diesen Thread auf einen anderen Rechner verschieben?",
   "1ad453f8658db1fe": "Er zieht mit seiner Unterhaltung und seinem Code um, einschließlich nicht committeter Änderungen. Diese Kopie wird schreibgeschützt.",
   "6b2743e5e1d65c18": "Nur wer auf diesem Rechner Agenten ausführen kann, kann den Thread verschieben oder ablehnen.",
   "21d0ab2cb7685f9c": "Nicht jetzt",
@@ -10927,13 +10923,8 @@
   "8b89c0dbe806dc05": ["Verschieben nach ", ["machine"], " fehlgeschlagen"],
   "54aa046892677e0e": "Erneut versuchen",
   "ad21c43bec138cbf": ["Der Thread konnte nicht nach ", ["machine"], " verschoben werden"],
-  "eb1ec0903b8ed338": "Dieser Rechner hat keine verknüpften Rechner.",
-  "36b67972144524cb": "Verknüpfe einen in den Einstellungen",
   "6984eaf8ef935d1e": "Thread verschieben",
   "66e4b3e778f6dc5b": ["Nach ", ["machine"], " verschieben"],
-  "5c22704c8f35eb62": "Auf einem anderen Rechner fortsetzen",
-  "f174b5d3c91658f9": "Der Thread zieht mit seiner Unterhaltung und seinem Code um, einschließlich nicht gepushter Commits und nicht committeter Änderungen. Diese Kopie wird schreibgeschützt.",
-  "619892264737e0aa": "Verknüpfte Rechner werden gefragt…",
   "560be3ec0622a04c": "läuft",
   "f854bef94bef8739": "fehlgeschlagen",
   "5eec9a47686ed263": "gestoppt",
@@ -13779,7 +13770,17 @@
   "ec4bf0bce12d6b9c": "Wird verknüpft...",
   "3e42814d5a07cf27": "Verknüpfen",
   "2fa87a620c5db1e0": "Pull Request verknüpfen",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " möchte mergen in ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " möchte mergen in ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Maintainer-Zugriff konnte nicht gespeichert werden",
   "0132728080519974": [
     [
@@ -15358,7 +15359,14 @@
   "90084d8fffa782d8": "Von dir verknüpft",
   "d7ed527e069220cf": "Aus diesem Thread erstellt",
   "8f6d43742110dd63": "Vom Agenten verknüpft",
-  "a3d03da7c8b9912e": ["verknüpft", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "verknüpft",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Im Stack gefunden",
   "edd5611a96a67013": "Verworfen",
   "3d6039f3e56f6448": "Warte auf Status des Hosts",
@@ -15387,10 +15395,24 @@
   "5f029a6440de2840": "Verknüpfte Elemente nicht verfügbar",
   "f4c3f09d10b451b3": "Die Umgebung des Threads ist nicht verfügbar.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " verknüpft"], "other": [["count"], " verknüpft"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verknüpft"],
+        "other": [["count"], " verknüpft"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " offen"], "other": [["count"], " offen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " offen"],
+        "other": [["count"], " offen"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Beobachtet: Der Agent wird geweckt, wenn Checks fertig sind, jemand kommentiert oder der Branch Konflikte hat",
   "15a560968264b0ed": "Öffnen",
@@ -16090,7 +16112,16 @@
   "e05df18a60c4310e": "Gemeinsame Richtlinie",
   "1a242d5421628927": "Steuert, ob Hintergrundarbeit laufen darf, nachdem ein abonniertes Intervall ausgelöst wurde.",
   "77fdf9a4e5c0285d": "Status der Remote-Branches im Hintergrund aktualisieren.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "Sekunde", "other": "Sekunden" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Sekunde",
+        "other": "Sekunden"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall für Anbieterzustand",
   "bae66b38e31db722": "Verfügbarkeit, Versionen und Anmeldestatus der Anbieter aktualisieren. Aktualisierungen des Modellkatalogs folgen den Update-Prüfungen der Anbieter.",
   "4105164e21ea3baf": "Energiemonitor des Hosts",
@@ -23799,8 +23830,21 @@
   "a0a40e4f3b7652dd": [["label"], ": Einträge"],
   "6bfbb7478e35f0f6": "Wörterbuch",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " über ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
   "c626556267b04869": "Das Diktat wurde nicht gesendet. Sichere oder entferne die Schlüssel im ursprünglichen Entwurf und sende ihn erneut.",
@@ -23824,11 +23868,21 @@
     " in den Versionskontrolle-Einstellungen."
   ],
   "a21254b9f28477f8": [["label"], " Konto für ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Standard (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Standard (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Standard",
   "9074ac3bf0bf490a": [
     "Diese Anmeldung ist nicht mehr angemeldet, daher verwendet ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " das Standardkonto."
   ],
   "4e1b110c75783939": "Überschreibung entfernen",
@@ -23843,5 +23897,273 @@
   "db7510b9fd01d062": "Überschreibungen",
   "4b0d04596075e4c8": "Jedes Repository verwendet das Standardkonto. Füge eine Überschreibung hinzu, um für einen Besitzer oder ein Repository eine andere Anmeldung zu verwenden.",
   "1c62629150f90c20": "Alle Repositorys dieses Besitzers",
-  "d474542c17ada902": "Überschreibung hinzufügen"
+  "d474542c17ada902": "Überschreibung hinzufügen",
+  "e9b0ae6629a0dbfc": "Thread konnte nicht in einem neuen Tab geöffnet werden",
+  "1f5e66355016eb4b": "Auf anderen Rechner verschieben…",
+  "9b311f1eb0d1084f": "Neuen Chat starten, um das Modell zu wechseln",
+  "9a83aa5798aeb79e": "Diese Sitzung unterstützt keinen Modellwechsel nach dem Start.",
+  "357b5ac7b6861f0e": "In der Cloud oder auf einem anderen Rechner fortfahren…",
+  "cef6d7e09186e51c": "Thread lokal übernehmen…",
+  "3c6a7abbac31e16a": "Thread in die Cloud verschieben…",
+  "ee5b6efcf66ff341": "In Cloud öffnen",
+  "948c9e52d99fcded": "Repository-Slug (owner/repo) für die Cloud-Ausführung.",
+  "0a6cae15d31709d6": "Binäre Anhänge sind in Cloud-Sitzungen möglicherweise nicht lesbar",
+  "abbdc08db81ff479": "Bilder sowie Text- und Codedateien werden an die Cloud weitergeleitet; andere Binärdateien bleiben lokal.",
+  "63ff2573137f35fb": "Lokale Ordner können in Cloud-Sitzungen nicht referenziert werden",
+  "5944d545b9f6c132": ["Läuft in der Cloud: ", ["target"]],
+  "432067a560deef77": "Läuft in der Cloud",
+  "be5d1a77f71f22ab": "Lokales Terminal",
+  "219bae80d1203dab": "Läuft im lokalen Checkout auf diesem Rechner, nicht in der Remote-Cloud-Sandbox.",
+  "7e9756c206a36d27": "Nur lokal",
+  "75182c2db9376144": "Mit Cloud synchronisiert",
+  "ae3a17d46ae40f9b": "Diesen Thread in die Cloud oder auf einen anderen Rechner verschieben?",
+  "f82d60f3c482f900": "Lokaler Checkout",
+  "d8c4b300d5a5924e": "Zeigt Dateien auf diesem Rechner, nicht in der Remote-Cloud-Sandbox.",
+  "fb5645ef2edaa371": "Lokale Änderungen wurden vor dem Verschieben in die Cloud nicht gepusht",
+  "d32cf3690e548097": [
+    "Die Cloud wurde vom Remote-Stand gestartet. Pushe den Branch ",
+    ["branch"],
+    " aus deinem lokalen Checkout, damit die Cloud diese Änderungen sieht."
+  ],
+  "909244d1ae4143f9": "Die Cloud wurde vom Remote-Stand gestartet. Pushe deinen lokalen Checkout, damit die Cloud diese Änderungen sieht.",
+  "391c88b6064f3e45": "In der Cloud oder auf einem anderen Rechner fortfahren",
+  "ea01507ef73859f6": ["Für ", ["provider"], " auf Lokal umgestellt"],
+  "13936457cf902e93": [
+    "Für ",
+    ["provider"],
+    " sind noch keine Cloud- oder Remote-Ziele konfiguriert."
+  ],
+  "173e489222c8425f": "Cloud-Ziel konfigurieren…",
+  "acceca99e41f920f": [["provider"], " unterstützt keine Cloud-Ausführung."],
+  "389d0f6155223eac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["target"],
+          " klont aus deinem Remote-Git-Repository. Nicht committete lokale Änderungen und ",
+          ["count"],
+          " nicht gepushter Commit sind erst nach dem Pushen sichtbar."
+        ],
+        "other": [
+          ["target"],
+          " klont aus deinem Remote-Git-Repository. Nicht committete lokale Änderungen und ",
+          ["count"],
+          " nicht gepushte Commits sind erst nach dem Pushen sichtbar."
+        ]
+      }
+    ]
+  ],
+  "2555d754b4c26588": [
+    ["target"],
+    " klont aus deinem Remote-Git-Repository. Nicht committete lokale Änderungen auf diesem nicht gepushten Branch sind erst nach dem Pushen sichtbar."
+  ],
+  "bc166a614637013e": [
+    ["target"],
+    " klont aus deinem Remote-Git-Repository. Nicht committete lokale Änderungen sind erst nach dem Pushen sichtbar."
+  ],
+  "2f708e25b5c76dff": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["target"],
+          " klont aus deinem Remote-Git-Repository. ",
+          ["count"],
+          " nicht gepushter Commit ist erst nach dem Pushen sichtbar."
+        ],
+        "other": [
+          ["target"],
+          " klont aus deinem Remote-Git-Repository. ",
+          ["count"],
+          " nicht gepushte Commits sind erst nach dem Pushen sichtbar."
+        ]
+      }
+    ]
+  ],
+  "964ac5ab70cb22dd": [
+    ["target"],
+    " klont aus deinem Remote-Git-Repository. Dieser nicht gepushte Branch ist erst nach dem Pushen sichtbar."
+  ],
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " klont aus deinem Remote-Git-Repository. Nicht gepushte lokale Änderungen sind erst nach dem Pushen sichtbar."
+  ],
+  "a48907f1af531825": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Nicht committete lokale Änderungen und ", ["count"], " nicht gepushter Commit"],
+        "other": ["Nicht committete lokale Änderungen und ", ["count"], " nicht gepushte Commits"]
+      }
+    ]
+  ],
+  "1578a18fff5a88f2": "Nicht committete lokale Änderungen auf einem nicht gepushten Branch",
+  "e9c5a9289c15b8a7": "Nicht committete lokale Änderungen",
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nicht gepushter Commit"],
+        "other": [["count"], " nicht gepushte Commits"]
+      }
+    ]
+  ],
+  "fba2693b6742db03": "Nicht gepushter Branch",
+  "8a316635cc9cfe2a": "Lokale Änderungen, die noch nicht gepusht wurden",
+  "55dc07268ab1425a": ["/", ["command"], " funktioniert nur in lokalen Sitzungen"],
+  "a8b55991dfad2f34": "Wechsle zurück zu einer lokalen Sitzung, um diesen Anbieterbefehl zu verwenden.",
+  "33f7f3f8649c9453": [["name"], " Cloud"],
+  "48bf962ad83929e2": "Speichere eine Remote-Server-URL, um Sitzungen remote auszuführen.",
+  "25e1259c80eff54d": "Speichere einen Remote-SSH-Host (ssh://user@host/path oder user@host:/path), auf dem diese CLI installiert ist.",
+  "e28b291c840d103f": "Erstelle ein Remote-Cloud-Projekt für diesen Workspace oder verknüpfe eine vorhandene Projekt-ID.",
+  "670079c14f56b5e0": "Gib einen Repository-Slug (owner/repo) für die Cloud-Ausführung an.",
+  "9d62f5631b3c79fc": "Erstelle eine neue Cloud-Umgebung in deinem Konto oder verknüpfe eine vorhandene ID.",
+  "8b5d67d9d1d99d42": "Synchronisiere Umgebungen aus deinem Konto oder verknüpfe eine vorhandene Umgebungs-ID.",
+  "54e672ad8f6dd692": "Remote-URL",
+  "a0d446ec2a6e4694": "Endpunkt-URL des Remote-Servers für die Cloud-Ausführung.",
+  "d92ea7871de1c94e": "SSH-Ziel",
+  "74470858036b40ff": "Remote-SSH-Ziel (ssh://user@host/path oder user@host:/path).",
+  "d4159bb2f32975bc": "Cloud-Projekt",
+  "d870b64a62b9f59a": "Optionale Cloud-Projektkennung, die an die Anbieter-CLI übergeben wird.",
+  "8325b5548b46fcee": "Umgebungs-ID",
+  "87221ca9dff86196": "Optionale Cloud-Umgebungskennung, die an die Anbieter-CLI übergeben wird.",
+  "dc2a6d999d0f1c18": "Cloud",
+  "2d624edf6528decf": "Passend",
+  "92e817a9eee8f0b7": "Standardumgebung",
+  "091bec66e317cf43": "Cloud-Umgebungen verwalten…",
+  "3574da49e662a99d": [["name"], " nicht mehr als Standard für neue Threads anheften"],
+  "06af9a77adca67d1": [["name"], " als Standard für neue Threads anheften"],
+  "f3b33cd4c81e1d9d": "Remote-Umgebung hinzufügen",
+  "7241900fa1ccddb7": "Remote-Umgebung hinzufügen…",
+  "641132f859f5b8a4": "Cloud-Umgebung erstellen…",
+  "8075900ea7c7ef72": "Auf anderen Rechner verschieben…",
+  "d1dcc4ab4c729db0": "Cloud-Umgebungen verwalten…",
+  "7eeb3a8b0b4d42e5": "Lokale Änderungen gepusht",
+  "7458ffd200791bed": "Deine Cloud-Sitzung sieht nun den aktualisierten Remote-Branch.",
+  "c2c9631cc37280ea": "Lokale Änderungen konnten nicht gepusht werden",
+  "5b420996e4ccb1de": "Lokale Git-Änderungen konnten nicht gepusht werden.",
+  "100c7bb9ec03527a": "Cloud-Umgebung konnte nicht verknüpft werden",
+  "4dda7b5503c9996e": "Cloud-Umgebung konnte nicht in den Anbietereinstellungen gespeichert werden.",
+  "d6937d73caa530fc": "Lokale Änderungen wurden vor dem Wechsel zur Cloud nicht gepusht",
+  "97650a8f99cbfdf3": "Die Cloud sieht ungepushte lokale Arbeit noch nicht. Du kannst jederzeit pushen oder zurück zu Lokal wechseln.",
+  "e9341742b524995d": "Wird gepusht…",
+  "a9125b7a5d809926": "Lokale Änderungen jetzt pushen",
+  "3b830d78e4764f6f": "Zurück zu Lokal wechseln",
+  "be2d261f9a31c89a": "Lokale Änderungen wurden nicht an Remote gepusht",
+  "27518869c6801e0f": "Beim Wechsel in die Cloud wird vom Remote-Repository gestartet. Vor dem Senden pushen oder zurück zu Lokal wechseln.",
+  "a585a4ce7cc26929": "Ein neuer Cloud-Thread klont vom Remote-Repository. Vor dem Senden pushen oder zurück zu Lokal wechseln.",
+  "3dbe6868d99afe35": "Jetzt pushen",
+  "4b8959d847c70f26": "In Cloud öffnen",
+  "8828dc69dff2abef": "Lokale Änderungen wurden vor dem Verschieben nicht gepusht. Die Cloud startet vom Remote-Stand, bis gepusht wird.",
+  "81dcc2725304c9e7": "Lokale Änderungen gepusht. Diese Kopie ist schreibgeschützt.",
+  "70a07a47c56adf02": ["Branch ", ["branch"], " auf Remote aktualisiert."],
+  "ea2390620b50dd4f": "Remote-Repository aktualisiert.",
+  "1ff27a16d711eb6c": "Ziel zum Fortfahren",
+  "198fdd247deda2a9": "Verfügbare Ziele werden geprüft…",
+  "19a7412b006f28d6": "Ziel auswählen",
+  "1524d3b64152e5a5": ["Lokale Git-Änderungen auf ", ["branch"]],
+  "46ba4198a46ca2de": "aktueller Branch",
+  "d66f459dd5c3f6f8": "Lokale Git-Synchronisierung vor dem Verschieben",
+  "a98a624fab274d17": "Vor dem Verschieben committen & pushen",
+  "12efb93ab337e1fd": "Commits vor dem Verschieben pushen",
+  "663600b7611161e1": "Verschiebe diesen Thread samt Konversation und Code auf ein verknüpftes Gerät, in eine Cloud-Umgebung oder zurück auf dieses Gerät. Diese Kopie wird schreibgeschützt.",
+  "58d7c142c06042e9": "Verfügbare Ziele werden geprüft…",
+  "90e82a58fff89090": [
+    "Keine verknüpften Rechner oder Cloud-Umgebungen verfügbar. Konfiguriere",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Cloud-Anbieter"
+    },
+    " ",
+    "oder",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "verknüpfte Rechner"
+    },
+    " ",
+    "in den Einstellungen."
+  ],
+  "4e805c29213cded4": "Cloud-Umgebungen",
+  "188baccce9b6dca7": "Macht alle lokalen Änderungen sofort in der Cloud-Sitzung sichtbar.",
+  "ec2eeea423de094c": "Ohne Pushen verschieben",
+  "4a159ec389c1d9da": "Falls du deine Meinung änderst, kannst du später jederzeit über den Hinweis im Cloud-Thread pushen.",
+  "b2ba9597d2fa9ea4": "Remote-Branch in ein lokales Worktree ziehen",
+  "9d05421baf6e6d4b": "Lokal",
+  "38211ba0d6b2283f": "Lokale Änderungen vor dem Wechsel in die Cloud pushen?",
+  "47bd7a2be3fb517f": "Wenn du ohne Push sendest, kannst du später jederzeit über den Hinweis pushen oder zurück zu Lokal wechseln.",
+  "6050e5e26113ea2d": "Ohne Push senden",
+  "d47d7c44d3ee8b49": "Committen & pushen, dann senden",
+  "669726c47a3ce08d": "Pushen & senden",
+  "79ab156621df4810": [["provider"], "-Remote-Server hinzufügen"],
+  "6946deeb94e7b057": [["provider"], "-SSH-Host hinzufügen"],
+  "7447f45c57201d01": ["Neue ", ["provider"], "-Umgebung"],
+  "101acdf50f5133a2": "Bezeichnung (z. B. Remote-Server)",
+  "837eb9f3656563d4": "Bezeichnung (z. B. Build-Host)",
+  "e10730710c2189ee": "Bezeichnung (z. B. t3code)",
+  "1a50ed9f2783a022": "Remote-Server speichern",
+  "ff023de538f636e8": "SSH-Host speichern",
+  "c752a9a86ab09756": "Umgebung verknüpfen",
+  "6bc036c66c8bf17f": "Cloud-Umgebungen konnten gerade nicht synchronisiert werden.",
+  "9918d103261ec21b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Cloud-Umgebung synchronisiert."],
+        "other": [["count"], " Cloud-Umgebungen synchronisiert."]
+      }
+    ]
+  ],
+  "8c4a057d3e914bbf": "Auf diesem Konto wurden noch keine Cloud-Umgebungen gefunden.",
+  "436227a45d6a3fea": "Cloud-Umgebung konnte nicht erstellt werden.",
+  "207ae91d3062573d": "Erstelle diese Umgebung im Anbieterportal fertig und klicke dann auf Synchronisieren.",
+  "fa91ed181bb03700": [["provider"], " öffnen"],
+  "8f761dd2e82d6d3d": "Wird synchronisiert…",
+  "1ed38d6ea1a40556": "Aus Konto synchronisieren",
+  "42e1eb02d155dd16": "Umgebungsname",
+  "191133a667ec3ca7": "z. B. t3code",
+  "bd285e910d8d3f7c": "Eingeschränkt",
+  "dbb9037afdecdce9": "Voll",
+  "2858ea716710c592": "Setup-Skript (optional)",
+  "c075e32cf7e3299a": "pnpm install",
+  "96e9ef97a979f566": "Umgebungsvariablen (optional)",
+  "61a874901c2ffc95": "NODE_ENV=development",
+  "ca7046b63d4404bd": "Erstellung im Portal erforderlich",
+  "3b87b75d755a6bf9": [
+    "Öffne ",
+    ["provider"],
+    ", um Umgebungen zu erstellen, klicke dann oben auf Aus Konto synchronisieren oder füge unten eine vorhandene Umgebungs-ID ein."
+  ],
+  "fe1356241ebd3c40": "Vorhandene Umgebungs-ID ausblenden",
+  "b6e9846144b6714b": "Oder vorhandene Umgebungs-ID verknüpfen",
+  "b3a24e36409a3da0": "Umgebungsbezeichnung",
+  "e8d51fab360491bd": "Umgebung erstellen",
+  "775a1726d1022f4a": "Netzwerkzugriff",
+  "f1d516b5f463215a": "Remote-Server speichern",
+  "c28eff95a530e750": "Remote-SSH-Host speichern",
+  "9a507f28fef04098": "Vorhandene Umgebung verknüpfen",
+  "614c393a42a99d4a": "Cloud-Umgebungen konnten nicht synchronisiert werden.",
+  "497ccdec2f7fa562": "Cloud-Umgebungen",
+  "368eb73a01ecd1b4": "Synchronisieren",
+  "5865595bc2c6bce5": "Neue Umgebung",
+  "47b092ed6a1c487b": "Standardumgebung",
+  "591263cfd6ce5c5b": [
+    "Führt Sitzungen in ",
+    ["provider"],
+    " mit der Standardumgebung der Anbieter-CLI aus."
+  ],
+  "bc8a80b073b7c898": "Synchronisiert",
+  "0231a1da26c42e30": ["Cloud-Umgebung ", ["name"], " entfernen"],
+  "795f6b613f378165": "Entfernen",
+  "b9d82a6c40b52613": "Cloud-CLI-Binärdatei",
+  "c230bb1f77b40218": "Optionaler Pfad oder Befehl zum Starten von Remote-Agent-Cloud-Sitzungen (Standard: agy)."
 }

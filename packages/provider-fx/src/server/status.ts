@@ -40,6 +40,7 @@ import {
   resolveProviderProbeTimeoutMs,
   spawnAndCollect,
 } from "@t3tools/provider-core/server/snapshotProbe";
+import { FX_CLOUD_CAPABILITIES } from "./cloudAdapter.ts";
 
 const fxPresentation = (fullAccess: boolean) => ({
   displayName: "fx",
@@ -47,6 +48,7 @@ const fxPresentation = (fullAccess: boolean) => ({
   supportedRuntimeModes: fullAccess
     ? [...FX_SUPPORTED_RUNTIME_MODES, "full-access" as const]
     : FX_SUPPORTED_RUNTIME_MODES,
+  cloudCapabilities: FX_CLOUD_CAPABILITIES,
 });
 const fxModelCapabilities = (efforts: ReadonlyArray<string> = FX_DEFAULT_EFFORT_LEVELS) => {
   const effort = fxEffortOptionDescriptor(efforts);

@@ -9,6 +9,10 @@ import {
   forgetComposerDraftEditorState,
 } from "@t3tools/client-runtime/composer-editor/draft-history-cache";
 import {
+  areCloudExecutionsEqual,
+  normalizeCloudExecution,
+} from "@t3tools/client-runtime/cloud-environments";
+import {
   clearPendingKeysWhere,
   hasPendingKeys,
   movePendingKeys,
@@ -34,6 +38,7 @@ import {
   PastedTextAttachmentSource,
   type PreviewAnnotationPayload,
   RuntimeMode,
+  ThreadCloudExecution,
   ThreadContextRecord,
   ThreadGroup,
   sameThreadGroup,
@@ -231,6 +236,7 @@ function mergeComposerDraftStates(
     ...pick("stickyModelSelectionByProvider"),
     ...pick("stickyOptionsByModelByProvider"),
     ...pick("stickyActiveProvider"),
+    ...pick("pinnedCloudDefault"),
   };
 }
 
@@ -417,6 +423,8 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   modelSelectionExplicit: Schema.optionalKey(Schema.Boolean),
   runtimeMode: Schema.optionalKey(RuntimeMode),
   interactionMode: Schema.optionalKey(ProviderInteractionMode),
+  cloudExecution: Schema.optionalKey(Schema.NullOr(ThreadCloudExecution)),
+  cloudExecutionExplicit: Schema.optionalKey(Schema.Boolean),
 });
 type PersistedComposerThreadDraftState = typeof PersistedComposerThreadDraftState.Type;
 
@@ -488,6 +496,8 @@ const PersistedDraftThreadState = Schema.Struct({
     Schema.Struct({ url: Schema.String, branch: Schema.String }),
   ),
   worktreeRepositories: Schema.optionalKey(Schema.Array(Schema.String)),
+  cloudExecution: Schema.optionalKey(Schema.NullOr(ThreadCloudExecution)),
+  cloudExecutionExplicit: Schema.optionalKey(Schema.Boolean),
   group: Schema.optionalKey(ThreadGroup),
   promotedTo: Schema.optionalKey(
     Schema.NullOr(
@@ -500,6 +510,13 @@ const PersistedDraftThreadState = Schema.Struct({
 });
 type PersistedDraftThreadState = typeof PersistedDraftThreadState.Type;
 
+export const PinnedCloudDefault = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  environmentId: Schema.optionalKey(Schema.String),
+  label: Schema.optionalKey(Schema.String),
+});
+export type PinnedCloudDefault = typeof PinnedCloudDefault.Type;
+
 const PersistedComposerDraftStoreState = Schema.Struct({
   draftsByThreadKey: Schema.Record(Schema.String, PersistedComposerThreadDraftState),
   draftThreadsByThreadKey: Schema.Record(Schema.String, PersistedDraftThreadState),
@@ -511,6 +528,7 @@ const PersistedComposerDraftStoreState = Schema.Struct({
     Schema.Record(ProviderInstanceId, Schema.Record(Schema.String, ProviderOptionSelections)),
   ),
   stickyActiveProvider: Schema.optionalKey(Schema.NullOr(ProviderInstanceId)),
+  pinnedCloudDefault: Schema.optionalKey(Schema.NullOr(PinnedCloudDefault)),
 });
 type PersistedComposerDraftStoreState = typeof PersistedComposerDraftStoreState.Type;
 
@@ -550,6 +568,8 @@ export interface ComposerThreadDraftState {
   modelSelectionExplicit?: boolean;
   runtimeMode: RuntimeMode | null;
   interactionMode: ProviderInteractionMode | null;
+  cloudExecution?: ThreadCloudExecution | null;
+  cloudExecutionExplicit?: boolean;
 }
 
 export function composerDraftHasNonPromptContent(
@@ -604,6 +624,13 @@ export interface DraftSessionState {
    */
   worktreeRepositories?: ReadonlyArray<string>;
   /**
+   * Optional Cloud execution target for Cloud-capable providers.
+   * Absent or null means run on the selected local/remote machine.
+   */
+  cloudExecution?: ThreadCloudExecution | null;
+  /** The user explicitly chose a local or cloud target for this draft, overriding pinnedCloudDefault. */
+  cloudExecutionExplicit?: true;
+  /**
    * The thread group this draft joins when sent ("New thread in group"). A group draft is its
    * own draft for the project: it is never the one an ordinary New thread opens.
    */
@@ -655,6 +682,7 @@ interface ComposerDraftStoreState {
     Record<ProviderInstanceId, Partial<Record<string, ReadonlyArray<ProviderOptionSelection>>>>
   >;
   stickyActiveProvider: ProviderInstanceId | null;
+  pinnedCloudDefault: PinnedCloudDefault | null;
   getComposerDraft: (target: ComposerThreadTarget) => ComposerThreadDraftState | null;
   /** The project's ordinary draft, or its draft for the group `groupId`. */
   getDraftSessionByLogicalProjectKey: (
@@ -687,6 +715,8 @@ interface ComposerDraftStoreState {
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
+      cloudExecution?: ThreadCloudExecution | null;
+      cloudExecutionExplicit?: boolean;
       /** Omitted keeps the draft's group. */
       group?: ThreadGroup | null;
     },
@@ -707,6 +737,8 @@ interface ComposerDraftStoreState {
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
+      cloudExecution?: ThreadCloudExecution | null;
+      cloudExecutionExplicit?: boolean;
     },
   ) => void;
   setDraftThreadContext: (
@@ -725,6 +757,8 @@ interface ComposerDraftStoreState {
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
       worktreeRepositories?: ReadonlyArray<string> | null;
+      cloudExecution?: ThreadCloudExecution | null;
+      cloudExecutionExplicit?: boolean;
     },
   ) => void;
   clearProjectDraftThreadId: (projectRef: ScopedProjectRef) => void;
@@ -736,6 +770,8 @@ interface ComposerDraftStoreState {
   finalizePromotedDraftThread: (threadRef: ComposerThreadTarget) => void;
   clearDraftThread: (threadRef: ComposerThreadTarget) => void;
   setStickyModelSelection: (modelSelection: ModelSelection | null | undefined) => void;
+  setPinnedCloudDefault: (target: PinnedCloudDefault | null) => void;
+  clearPinnedCloudDefault: () => void;
   setPrompt: (threadRef: ComposerThreadTarget, prompt: string) => void;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
@@ -768,6 +804,11 @@ interface ComposerDraftStoreState {
     threadRef: ComposerThreadTarget,
     interactionMode: ProviderInteractionMode | null | undefined,
   ) => void;
+  setComposerCloudExecution: (
+    threadRef: ComposerThreadTarget,
+    cloudExecution: ThreadCloudExecution | null,
+  ) => void;
+  clearComposerCloudExecution: (threadRef: ComposerThreadTarget) => void;
   addImage: (threadRef: ComposerThreadTarget, image: ComposerImageAttachment) => boolean;
   addImages: (
     threadRef: ComposerThreadTarget,
@@ -967,7 +1008,41 @@ const EMPTY_PERSISTED_DRAFT_STORE_STATE = Object.freeze<PersistedComposerDraftSt
   stickyModelSelectionByProvider: {},
   stickyOptionsByModelByProvider: {},
   stickyActiveProvider: null,
+  pinnedCloudDefault: null,
 });
+
+function normalizePinnedCloudDefault(value: unknown): PinnedCloudDefault | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const providerInstanceId = normalizeProviderInstanceId(record.providerInstanceId);
+  if (!providerInstanceId) {
+    return null;
+  }
+  const environmentId = typeof record.environmentId === "string" ? record.environmentId.trim() : "";
+  const label = typeof record.label === "string" ? record.label.trim() : "";
+  return {
+    providerInstanceId,
+    ...(environmentId.length > 0 ? { environmentId } : {}),
+    ...(label.length > 0 ? { label } : {}),
+  };
+}
+
+function arePinnedCloudDefaultsEqual(
+  left: PinnedCloudDefault | null | undefined,
+  right: PinnedCloudDefault | null | undefined,
+): boolean {
+  const a = normalizePinnedCloudDefault(left);
+  const b = normalizePinnedCloudDefault(right);
+  if (a === null && b === null) return true;
+  if (a === null || b === null) return false;
+  return (
+    a.providerInstanceId === b.providerInstanceId &&
+    a.environmentId === b.environmentId &&
+    a.label === b.label
+  );
+}
 
 const EMPTY_IMAGES: ComposerImageAttachment[] = [];
 const EMPTY_FILES: ComposerFileAttachment[] = [];
@@ -1010,6 +1085,7 @@ const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
   activeProvider: null,
   runtimeMode: null,
   interactionMode: null,
+  cloudExecution: null,
 });
 
 function createEmptyThreadDraft(): ComposerThreadDraftState {
@@ -1029,6 +1105,7 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
     activeProvider: null,
     runtimeMode: null,
     interactionMode: null,
+    cloudExecution: null,
   };
 }
 
@@ -1039,6 +1116,8 @@ function composerDraftContent({
   modelSelectionExplicit: _modelSelectionExplicit,
   runtimeMode: _runtimeMode,
   interactionMode: _interactionMode,
+  cloudExecution: _cloudExecution,
+  cloudExecutionExplicit: _cloudExecutionExplicit,
   ...content
 }: ComposerThreadDraftState) {
   return content;
@@ -1142,7 +1221,8 @@ function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
     Object.keys(draft.modelSelectionByProvider).length === 0 &&
     draft.activeProvider === null &&
     draft.runtimeMode === null &&
-    draft.interactionMode === null
+    draft.interactionMode === null &&
+    !draft.cloudExecutionExplicit
   );
 }
 
@@ -1836,6 +1916,8 @@ function createDraftThreadState(
     environmentSelection?: "auto" | "manual";
     loadBalancedEnvironmentId?: EnvironmentId | null;
     checkoutPullRequest?: DraftCheckoutPullRequest | null;
+    cloudExecution?: ThreadCloudExecution | null;
+    cloudExecutionExplicit?: boolean;
     group?: ThreadGroup | null;
   },
 ): DraftThreadState {
@@ -1866,6 +1948,12 @@ function createDraftThreadState(
     options?.checkoutPullRequest,
     projectChanged,
   );
+  const cloudExecution =
+    options?.cloudExecution === undefined
+      ? normalizeCloudExecution(existingThread?.cloudExecution)
+      : normalizeCloudExecution(options.cloudExecution);
+  const cloudExecutionExplicit =
+    options?.cloudExecutionExplicit ?? existingThread?.cloudExecutionExplicit;
   const group = options?.group === undefined ? existingThread?.group : options.group;
   return {
     threadId,
@@ -1898,6 +1986,8 @@ function createDraftThreadState(
     ...(!projectChanged && existingThread?.worktreeRepositories !== undefined
       ? { worktreeRepositories: existingThread.worktreeRepositories }
       : {}),
+    ...(cloudExecution !== null ? { cloudExecution } : {}),
+    ...(cloudExecutionExplicit ? { cloudExecutionExplicit: true as const } : {}),
     ...(group ? { group } : {}),
     promotedTo: null,
   };
@@ -1963,6 +2053,8 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     checkoutPullRequestsEqual(left.checkoutPullRequest, right.checkoutPullRequest) &&
     worktreeRepositoriesEqual(left.worktreeRepositories, right.worktreeRepositories) &&
     sameThreadGroup(left.group, right.group) &&
+    areCloudExecutionsEqual(left.cloudExecution, right.cloudExecution) &&
+    left.cloudExecutionExplicit === right.cloudExecutionExplicit &&
     scopedThreadRefsEqual(left.promotedTo, right.promotedTo)
   );
 }
@@ -2156,6 +2248,21 @@ function normalizePersistedDraftThreads(
                 (path): path is string => typeof path === "string",
               ),
             }
+          : {}),
+        ...(() => {
+          const rawCloud = candidateDraftThread.cloudExecution;
+          if (!rawCloud || typeof rawCloud !== "object") return {};
+          const record = rawCloud as Record<string, unknown>;
+          const normalized = normalizeCloudExecution({
+            ...(typeof record.environmentId === "string"
+              ? { environmentId: record.environmentId }
+              : {}),
+            ...(typeof record.label === "string" ? { label: record.label } : {}),
+          });
+          return normalized !== null ? { cloudExecution: normalized } : {};
+        })(),
+        ...(candidateDraftThread.cloudExecutionExplicit === true
+          ? { cloudExecutionExplicit: true }
           : {}),
         ...(isThreadGroup(candidateDraftThread.group) ? { group: candidateDraftThread.group } : {}),
         promotedTo,
@@ -2593,7 +2700,8 @@ export function partializeComposerDraftStoreState(
       draft.replyTo === null &&
       !hasModelData &&
       draft.runtimeMode === null &&
-      draft.interactionMode === null
+      draft.interactionMode === null &&
+      !draft.cloudExecutionExplicit
     ) {
       continue;
     }
@@ -2663,6 +2771,12 @@ export function partializeComposerDraftStoreState(
         : {}),
       ...(draft.runtimeMode ? { runtimeMode: draft.runtimeMode } : {}),
       ...(draft.interactionMode ? { interactionMode: draft.interactionMode } : {}),
+      ...(draft.cloudExecutionExplicit
+        ? {
+            cloudExecution: draft.cloudExecution ?? null,
+            cloudExecutionExplicit: true,
+          }
+        : {}),
     };
     persistedDraftsByThreadKey[threadKey] = persistedDraft;
   }
@@ -2693,6 +2807,7 @@ export function partializeComposerDraftStoreState(
       state.stickyOptionsByModelByProvider,
     ),
     stickyActiveProvider: state.stickyActiveProvider,
+    pinnedCloudDefault: state.pinnedCloudDefault,
   };
 }
 
@@ -2764,6 +2879,7 @@ function normalizeCurrentPersistedComposerDraftStoreState(
         ? seedStickyOptionsByModel(stickyModelSelectionByProvider)
         : compactStickyOptionsByModel(normalizedPersistedState.stickyOptionsByModelByProvider),
     stickyActiveProvider,
+    pinnedCloudDefault: normalizePinnedCloudDefault(normalizedPersistedState.pinnedCloudDefault),
   };
 }
 
@@ -2974,6 +3090,12 @@ function toHydratedThreadDraft(
     ...(persistedDraft.modelSelectionExplicit ? { modelSelectionExplicit: true } : {}),
     runtimeMode: persistedDraft.runtimeMode ?? null,
     interactionMode: persistedDraft.interactionMode ?? null,
+    ...(persistedDraft.cloudExecutionExplicit
+      ? {
+          cloudExecution: normalizeCloudExecution(persistedDraft.cloudExecution),
+          cloudExecutionExplicit: true,
+        }
+      : { cloudExecution: null }),
   };
 }
 
@@ -3015,6 +3137,11 @@ function toHydratedDraftThreadState(
     ...(persistedDraftThread.worktreeRepositories
       ? { worktreeRepositories: persistedDraftThread.worktreeRepositories }
       : {}),
+    ...(() => {
+      const normalized = normalizeCloudExecution(persistedDraftThread.cloudExecution);
+      return normalized !== null ? { cloudExecution: normalized } : {};
+    })(),
+    ...(persistedDraftThread.cloudExecutionExplicit ? { cloudExecutionExplicit: true } : {}),
     ...(persistedDraftThread.group ? { group: persistedDraftThread.group } : {}),
     promotedTo: persistedDraftThread.promotedTo
       ? scopeThreadRef(
@@ -3041,6 +3168,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
         stickyModelSelectionByProvider: {},
         stickyOptionsByModelByProvider: {},
         stickyActiveProvider: null,
+        pinnedCloudDefault: null,
         getComposerDraft: (target) => getComposerDraftState(get(), target),
         getDraftSessionByLogicalProjectKey: (logicalProjectKey, groupId) => {
           const normalizedLogicalProjectKey = logicalProjectDraftKey(logicalProjectKey);
@@ -3289,6 +3417,20 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   ? undefined
                   : existing.worktreeRepositories
                 : (options.worktreeRepositories ?? undefined);
+            const nextCloudExecution =
+              options.cloudExecution === undefined
+                ? projectChanged
+                  ? null
+                  : normalizeCloudExecution(existing.cloudExecution)
+                : normalizeCloudExecution(options.cloudExecution);
+            const nextCloudExecutionExplicit =
+              options.cloudExecutionExplicit === undefined
+                ? projectChanged
+                  ? undefined
+                  : existing.cloudExecutionExplicit
+                : options.cloudExecutionExplicit
+                  ? (true as const)
+                  : undefined;
             const nextDraftThread: DraftThreadState = {
               threadId: existing.threadId,
               environmentId: nextProjectRef.environmentId,
@@ -3317,6 +3459,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 : {}),
               ...(checkoutPullRequest ? { checkoutPullRequest } : {}),
               ...(worktreeRepositories ? { worktreeRepositories } : {}),
+              ...(nextCloudExecution !== null ? { cloudExecution: nextCloudExecution } : {}),
+              ...(nextCloudExecutionExplicit ? { cloudExecutionExplicit: true as const } : {}),
               ...(existing.group ? { group: existing.group } : {}),
               promotedTo: existing.promotedTo ?? null,
             };
@@ -3342,6 +3486,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 nextDraftThread.worktreeRepositories,
                 existing.worktreeRepositories,
               ) &&
+              areCloudExecutionsEqual(nextDraftThread.cloudExecution, existing.cloudExecution) &&
+              nextDraftThread.cloudExecutionExplicit === existing.cloudExecutionExplicit &&
               scopedThreadRefsEqual(nextDraftThread.promotedTo, existing.promotedTo);
             if (isUnchanged) {
               return state;
@@ -3501,6 +3647,23 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               stickyModelSelectionByProvider: nextMap,
               stickyActiveProvider: normalized.instanceId,
             };
+          });
+        },
+        setPinnedCloudDefault: (target) => {
+          const normalized = normalizePinnedCloudDefault(target);
+          set((state) => {
+            if (arePinnedCloudDefaultsEqual(state.pinnedCloudDefault, normalized)) {
+              return state;
+            }
+            return { pinnedCloudDefault: normalized };
+          });
+        },
+        clearPinnedCloudDefault: () => {
+          set((state) => {
+            if (state.pinnedCloudDefault === null) {
+              return state;
+            }
+            return { pinnedCloudDefault: null };
           });
         },
         applyStickyState: (threadRef) => {
@@ -3784,6 +3947,61 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const nextDraft: ComposerThreadDraftState = {
               ...base,
               runtimeMode: nextRuntimeMode,
+            };
+            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
+            if (shouldRemoveDraft(nextDraft)) {
+              delete nextDraftsByThreadKey[threadKey];
+            } else {
+              nextDraftsByThreadKey[threadKey] = nextDraft;
+            }
+            return { draftsByThreadKey: nextDraftsByThreadKey };
+          });
+        },
+        setComposerCloudExecution: (threadRef, cloudExecution) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          if (threadKey.length === 0) {
+            return;
+          }
+          const nextCloudExecution = normalizeCloudExecution(cloudExecution);
+          set((state) => {
+            const existing = state.draftsByThreadKey[threadKey];
+            const base = existing ?? createEmptyThreadDraft();
+            if (
+              base.cloudExecutionExplicit === true &&
+              areCloudExecutionsEqual(base.cloudExecution, nextCloudExecution)
+            ) {
+              return state;
+            }
+            const nextDraft: ComposerThreadDraftState = {
+              ...base,
+              cloudExecution: nextCloudExecution,
+              cloudExecutionExplicit: true,
+            };
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: nextDraft,
+              },
+            };
+          });
+        },
+        clearComposerCloudExecution: (threadRef) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          if (threadKey.length === 0) {
+            return;
+          }
+          set((state) => {
+            const existing = state.draftsByThreadKey[threadKey];
+            if (
+              !existing ||
+              (!existing.cloudExecutionExplicit && existing.cloudExecution === null)
+            ) {
+              return state;
+            }
+            const { cloudExecutionExplicit: _ignored, ...rest } = existing;
+            const nextDraft: ComposerThreadDraftState = {
+              ...rest,
+              cloudExecution: null,
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) {
@@ -4892,6 +5110,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           stickyModelSelectionByProvider: normalizedPersisted.stickyModelSelectionByProvider ?? {},
           stickyOptionsByModelByProvider: normalizedPersisted.stickyOptionsByModelByProvider ?? {},
           stickyActiveProvider: normalizedPersisted.stickyActiveProvider ?? null,
+          pinnedCloudDefault: normalizedPersisted.pinnedCloudDefault ?? null,
         };
       },
     },

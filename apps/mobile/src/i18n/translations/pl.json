@@ -15662,5 +15662,22 @@
   "1200e62a6d540c14": [["hop"], " · Nie sprawdzono"],
   "35191466396e93e0": ["+", ["percent"], "% teraz"],
   "eb1790e015a8b351": ["+", ["percent"], "% resetuje się za chwilę"],
-  "8e371011c030c973": ["+", ["percent"], "% za ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], "% za ", ["duration"]],
+  "c1899370994a56c8": "Dostawca",
+  "33f7f3f8649c9453": [["name"], " w chmurze"],
+  "48bf962ad83929e2": "Zapisz adres URL zdalnego serwera, aby uruchamiać sesje zdalnie.",
+  "25e1259c80eff54d": "Zapisz zdalny host SSH (ssh://user@host/path lub user@host:/path), na którym zainstalowano to CLI.",
+  "e28b291c840d103f": "Utwórz zdalny projekt w chmurze dla tej przestrzeni roboczej lub połącz istniejący identyfikator projektu.",
+  "670079c14f56b5e0": "Podaj identyfikator repozytorium (owner/repo) do uruchamiania w chmurze.",
+  "9d62f5631b3c79fc": "Utwórz nowe środowisko w chmurze na swoim koncie lub połącz istniejący identyfikator.",
+  "8b5d67d9d1d99d42": "Zsynchronizuj środowiska ze swojego konta lub połącz istniejący identyfikator środowiska.",
+  "54e672ad8f6dd692": "Zdalny URL",
+  "a0d446ec2a6e4694": "Adres URL punktu końcowego zdalnego serwera do uruchamiania w chmurze.",
+  "d92ea7871de1c94e": "Cel SSH",
+  "74470858036b40ff": "Zdalny cel SSH (ssh://user@host/path lub user@host:/path).",
+  "d4159bb2f32975bc": "Projekt w chmurze",
+  "d870b64a62b9f59a": "Opcjonalny identyfikator projektu w chmurze przekazywany do CLI dostawcy.",
+  "948c9e52d99fcded": "Identyfikator repozytorium (owner/repo) używany do uruchamiania w chmurze.",
+  "8325b5548b46fcee": "ID środowiska",
+  "87221ca9dff86196": "Opcjonalny identyfikator środowiska w chmurze przekazywany do CLI dostawcy."
 }

@@ -11,6 +11,7 @@ import {
   ProjectId,
   type RunId,
   type RuntimeMode,
+  type ThreadCloudExecution,
   ThreadId,
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -85,6 +86,7 @@ export class ThreadImportService extends Context.Service<
         readonly runtimeMode: RuntimeMode;
         readonly interactionMode: ProviderInteractionMode;
         readonly linkOrigin: OrchestrationV2LinkOrigin | undefined;
+        readonly cloudExecution?: ThreadCloudExecution | undefined;
         /** Prepares the thread's checkout, only when this import creates the thread. */
         readonly workspace?: (threadId: ThreadId) => Effect.Effect<ImportedWorkspace, E>;
       },
@@ -140,6 +142,7 @@ const make = Effect.gen(function* () {
           const workspace =
             input.workspace === undefined ? undefined : yield* input.workspace(threadId);
           const now = yield* DateTime.now;
+          const isCloudImport = input.cloudExecution !== undefined;
           const thread: OrchestrationV2AppThread = {
             createdBy: "agent",
             creationSource: "mcp",
@@ -149,16 +152,27 @@ const make = Effect.gen(function* () {
             ...(input.group ? { group: input.group } : {}),
             providerInstanceId: input.modelSelection.instanceId,
             modelSelection: input.modelSelection,
-            runtimeMode: input.runtimeMode,
+            runtimeMode: isCloudImport ? "full-access" : input.runtimeMode,
             interactionMode: input.interactionMode,
-            branch: workspace === undefined ? (input.branch ?? null) : workspace.branch,
-            worktreePath:
-              workspace === undefined ? (input.worktreePath ?? null) : workspace.worktreePath,
+            branch: isCloudImport
+              ? (input.branch ?? null)
+              : workspace === undefined
+                ? (input.branch ?? null)
+                : workspace.branch,
+            worktreePath: isCloudImport
+              ? null
+              : workspace === undefined
+                ? (input.worktreePath ?? null)
+                : workspace.worktreePath,
+            ...(input.cloudExecution === undefined ? {} : { cloudExecution: input.cloudExecution }),
+            ...(input.cloudHandoffOrigin === undefined
+              ? {}
+              : { cloudHandoffOrigin: input.cloudHandoffOrigin }),
             linkedPullRequest: null,
             branchPullRequest: null,
             activeProviderThreadId: null,
             historyOrigin: "v1_import",
-            ...(workspace && input.subagentBranches?.length
+            ...(workspace && !isCloudImport && input.subagentBranches?.length
               ? { movedSubagentBranches: input.subagentBranches.map(({ branch }) => branch) }
               : {}),
             ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
@@ -267,7 +281,7 @@ const make = Effect.gen(function* () {
           .pipe(
             // The user there may have raised the thread's modes since it was imported.
             Effect.provideService(DispatchModeLimit, {
-              runtimeMode: input.runtimeMode,
+              runtimeMode: input.cloudExecution !== undefined ? "full-access" : input.runtimeMode,
               interactionMode: input.interactionMode,
             }),
             Effect.flatMap(() => threads.getThreadRecords(threadId, ["runs"])),

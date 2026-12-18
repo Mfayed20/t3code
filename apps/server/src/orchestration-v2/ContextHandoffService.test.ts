@@ -348,6 +348,14 @@ it.effect("caps the side chat context block without summarizing discarded parent
     assert.isTrue(framingOnly.startsWith("You are in a side chat beside the main thread."));
     assert.notInclude(framingOnly, "Main thread activity");
 
+    const cloudSideChat = ContextHandoffService.makeSideChatContext({
+      parentThreadId,
+      digest: [],
+      cloudExecution: true,
+    });
+    assert.include(cloudSideChat, "Cloud side chat");
+    assert.notInclude(cloudSideChat, "t3_thread_read");
+
     const multiFilePatch = ContextHandoffService.makeSideChatContext({
       parentThreadId,
       digest: [

@@ -55,12 +55,14 @@ import {
   withPiBuiltinSlashCommands,
   type PiDiscoveredCommands,
 } from "./commands.ts";
+import { PI_CLOUD_CAPABILITIES } from "./cloudAdapter.ts";
 
 const PI_PRESENTATION = {
   displayName: "Pi",
   showInteractionModeToggle: false,
   supportedRuntimeModes: ["approval-required", "auto-accept-edits", "full-access"],
   reportsContextWindow: true,
+  cloudCapabilities: PI_CLOUD_CAPABILITIES,
 } as const;
 
 const VERSION_PROBE_TIMEOUT_MS = 10_000;

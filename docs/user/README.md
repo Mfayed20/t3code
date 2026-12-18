@@ -97,6 +97,7 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 - [Muse Code](./providers-muse.md) — Muse CLI, `META_API_KEY`, and limitations.
 - [fx](./providers-fx.md) — fx backends, effort, skills, and permissions.
 - [ACP providers](./providers-acp.md) — ACP Registry agents and local ACP commands.
+- [Cloud & remote environments](./providers-cloud.md) — Run threads in Native Cloud, Remote Server, or Remote SSH across all 10 built-in providers and pick them under **Run on**.
 
 ### Remote, mobile & integrations
 

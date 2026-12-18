@@ -14530,5 +14530,22 @@
   "1200e62a6d540c14": [["hop"], " · Não verificado"],
   "35191466396e93e0": ["+", ["percent"], "% agora"],
   "eb1790e015a8b351": ["+", ["percent"], "% Renova em instantes"],
-  "8e371011c030c973": ["+", ["percent"], "% em ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], "% em ", ["duration"]],
+  "c1899370994a56c8": "Provedor",
+  "33f7f3f8649c9453": [["name"], " na nuvem"],
+  "48bf962ad83929e2": "Salve a URL de um servidor remoto para executar sessões remotamente.",
+  "25e1259c80eff54d": "Salve um host SSH remoto (ssh://user@host/path ou user@host:/path) onde esta CLI esteja instalada.",
+  "e28b291c840d103f": "Crie um projeto remoto na nuvem para este workspace ou vincule um ID de projeto existente.",
+  "670079c14f56b5e0": "Especifique um slug de repositório (owner/repo) para execução na nuvem.",
+  "9d62f5631b3c79fc": "Crie um novo ambiente na nuvem na sua conta ou vincule um ID existente.",
+  "8b5d67d9d1d99d42": "Sincronize ambientes da sua conta ou vincule um ID de ambiente existente.",
+  "54e672ad8f6dd692": "URL remota",
+  "a0d446ec2a6e4694": "URL de endpoint do servidor remoto para execução na nuvem.",
+  "d92ea7871de1c94e": "Destino SSH",
+  "74470858036b40ff": "Destino SSH remoto (ssh://user@host/path ou user@host:/path).",
+  "d4159bb2f32975bc": "Projeto na nuvem",
+  "d870b64a62b9f59a": "Identificador opcional de projeto na nuvem passado à CLI do provedor.",
+  "948c9e52d99fcded": "Slug do repositório (owner/repo) usado para execução na nuvem.",
+  "8325b5548b46fcee": "ID do ambiente",
+  "87221ca9dff86196": "Identificador opcional de ambiente na nuvem passado à CLI do provedor."
 }

@@ -30,6 +30,18 @@ const CURSOR_PRESENTATION = {
   displayName: "Grok Build",
   supportsConversationRollback: true,
   showInteractionModeToggle: true,
+  cloudCapabilities: {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "environment_id",
+    supportsDefaultEnvironment: true,
+    supportsAccountEnvironmentSync: true,
+    supportsCreateEnvironment: true,
+    supportsRepoMatching: true,
+    supportsLiveSessionUrl: true,
+    supportsCancel: true,
+    supportsCreateConfig: false,
+  },
 } as const;
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],

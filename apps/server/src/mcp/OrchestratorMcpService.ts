@@ -70,6 +70,8 @@ import {
   ThreadId,
   isOrchestrationV2WorkActive,
   latestProviderTurnForAttempt,
+  linkOriginIsFenced,
+  normalizeThreadCloudExecution,
   orchestratorMcpThreadReadOnly,
   resolveProjectProviderInstanceEnabled,
   liveQuestionRequestIds,
@@ -137,6 +139,7 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { providerSupportsCloud } from "../peer/handoff/ThreadHandoffCloud.ts";
 import {
   clientModeCeiling,
   type McpInvocationScope,
@@ -1145,6 +1148,7 @@ function listItemFromShell(
     relationshipToParent: shell.lineage.relationshipToParent,
     ...orchestratorMcpThreadReadOnly(shell),
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
+    ...(shell.cloudExecution == null ? {} : { cloudExecution: shell.cloudExecution }),
     itemCount: shell.visibleItemCount,
     createdAt: DateTime.formatIso(shell.createdAt),
     updatedAt: DateTime.formatIso(shell.updatedAt),
@@ -1232,6 +1236,9 @@ function threadDetail(
     ...(projection.thread.delegatedFrom == null
       ? {}
       : { delegatedFrom: projection.thread.delegatedFrom }),
+    ...(projection.thread.cloudExecution == null
+      ? {}
+      : { cloudExecution: projection.thread.cloudExecution }),
     runCount,
     itemCount,
     pendingRequestCount: projection.runtimeRequests.filter(
@@ -3313,6 +3320,26 @@ const make = Effect.gen(function* () {
             canRunChildTask: constraints.length === 0,
             canRunCrossProviderChildTask: constraints.length === 0,
             constraints: [...constraints],
+            ...(provider.cloudCapabilities?.supported === true
+              ? {
+                  cloud: {
+                    executionMode: provider.cloudCapabilities.executionMode,
+                    supportsDefaultEnvironment:
+                      provider.cloudCapabilities.supportsDefaultEnvironment,
+                    ...(provider.cloudEnvironments !== undefined &&
+                    provider.cloudEnvironments.length > 0
+                      ? {
+                          environments: provider.cloudEnvironments.map((env) => ({
+                            id: env.id,
+                            name: env.name,
+                            ...(env.repo === undefined ? {} : { repo: env.repo }),
+                            ...(env.isDefault === undefined ? {} : { isDefault: env.isDefault }),
+                          })),
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
           };
         }),
         features: {
@@ -3356,6 +3383,41 @@ const make = Effect.gen(function* () {
           "A local task runs in this thread's project. Omit target.projectId, or pass target.environmentId to run it in that environment's project.",
         );
       }
+      const requestedCloudExecution =
+        input.target?.cloudExecution === undefined
+          ? undefined
+          : normalizeThreadCloudExecution(input.target.cloudExecution);
+      if (requestedCloudExecution !== undefined) {
+        if (input.isolation === "worktree") {
+          return yield* failure(
+            "invalid_request",
+            'Cloud delegated tasks cannot use isolation "worktree".',
+          );
+        }
+        if (
+          input.runtimeMode !== undefined &&
+          input.runtimeMode !== "inherit" &&
+          input.runtimeMode !== "full-access"
+        ) {
+          return yield* failure(
+            "invalid_request",
+            'Cloud delegated tasks require runtimeMode "full-access". Omit runtimeMode or pass "full-access".',
+          );
+        }
+        const parentFenced =
+          parent.thread.linkOrigin !== undefined && linkOriginIsFenced(parent.thread.linkOrigin);
+        if (
+          parentFenced ||
+          parent.thread.runtimeMode !== "full-access" ||
+          (callerScope.runtimeModeCeiling !== undefined &&
+            callerScope.runtimeModeCeiling !== "full-access")
+        ) {
+          return yield* failure(
+            "capability_denied",
+            "Delegating a Cloud task requires an unfenced full-access parent thread and policy.",
+          );
+        }
+      }
       const parentRun =
         ThreadManagementService.latestActiveRun(parent) ??
         (yield* backgroundSubagentRun(scope, parent.thread.id));
@@ -3385,11 +3447,36 @@ const make = Effect.gen(function* () {
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
-      const runtimeMode = yield* resolveRuntimeMode(
-        parent.thread.runtimeMode,
-        input.runtimeMode,
-        target,
-      );
+      if (requestedCloudExecution !== undefined && !isRetryOfAcceptedDelegation) {
+        const targetProvider = providers.find(
+          (candidate) => candidate.instanceId === target.modelSelection.instanceId,
+        );
+        if (targetProvider === undefined || !targetProvider.enabled) {
+          return yield* failure(
+            "capability_denied",
+            "The target Cloud provider instance is unavailable or disabled.",
+          );
+        }
+        if (!providerSupportsCloud(targetProvider)) {
+          return yield* failure(
+            "capability_denied",
+            "The target provider instance does not support Cloud execution.",
+          );
+        }
+        if (
+          requestedCloudExecution.environmentId === undefined &&
+          targetProvider.cloudCapabilities?.supportsDefaultEnvironment === false
+        ) {
+          return yield* failure(
+            "invalid_request",
+            `Provider "${targetProvider.displayName ?? targetProvider.instanceId}" requires an explicit target.cloudExecution.environmentId. Check orchestrator_capabilities for available Cloud environments.`,
+          );
+        }
+      }
+      const runtimeMode =
+        requestedCloudExecution !== undefined
+          ? ("full-access" as const)
+          : yield* resolveRuntimeMode(parent.thread.runtimeMode, input.runtimeMode, target);
       const interactionMode = yield* resolveInteractionMode(
         parent.thread.interactionMode,
         input.interactionMode,
@@ -3417,6 +3504,7 @@ const make = Effect.gen(function* () {
           : { repositories };
       });
       if (
+        requestedCloudExecution === undefined &&
         input.isolation === "worktree" &&
         !isRetryOfAcceptedDelegation &&
         (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
@@ -3429,7 +3517,11 @@ const make = Effect.gen(function* () {
           baseRef: parent.thread.branch ?? "HEAD",
           ...repositories,
         };
-      } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
+      } else if (
+        requestedCloudExecution === undefined &&
+        input.isolation === "worktree" &&
+        !isRetryOfAcceptedDelegation
+      ) {
         const project = yield* requireProject(parent.thread.projectId);
         const base = yield* gitDriver
           .resolveCommit({
@@ -3499,6 +3591,9 @@ const make = Effect.gen(function* () {
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+              ...(requestedCloudExecution === undefined
+                ? {}
+                : { cloudExecution: requestedCloudExecution }),
               // Async delegations wake the parent on every child terminal; wait
               // delegations deliver through the blocking tool call until `awaitTask`
               // gives up the wait (timeout, cancelled call) and upgrades the wake.

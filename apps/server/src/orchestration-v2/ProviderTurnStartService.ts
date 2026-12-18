@@ -21,6 +21,7 @@ import {
   type OrchestrationV2RunAttempt,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
+  type ServerProvider,
   idleCompactionOf,
   isCompactionCommandMessage,
   isDelegatedAppThread,
@@ -55,7 +56,9 @@ import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import type * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { hydrateCloudTurnPrompt, isBuiltinCloudSlashCommand } from "./CloudSkillHydration.ts";
 import {
   makeFindRemovedWorktree,
   makeRestoreMissingWorktree,
@@ -498,7 +501,9 @@ export const layer: Layer.Layer<
     const findRemovedWorktree = yield* makeFindRemovedWorktree();
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const backgroundCompactions = yield* BackgroundCompactionService.BackgroundCompactions;
+    const serverConfig = yield* ServerConfig.ServerConfig;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
+    const providerRegistryOption = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
 
     // Build draining callbacks outside startup scope so they cannot retain full thread history.
     const makeRunControls = (input: {
@@ -3164,10 +3169,13 @@ export const layer: Layer.Layer<
       const startWithHandoffs = Effect.fn("ProviderTurnStartService.startWithHandoffs")(
         function* (turnInput: Parameters<typeof session.startTurn>[0], compact = false) {
           const { providerThread: targetThread, retryHandoff } = deliveryTarget;
+          const isCloudTurn = resolvedRuntimePolicy.cloudExecution !== undefined;
+          const deferForSlashCommand =
+            slashCommand && (!isCloudTurn || isBuiltinCloudSlashCommand(userText));
           const retryHandoffIds = new Set(retryHandoff.handoffs.map((handoff) => handoff.id));
           const delivery = yield* deliverContextHandoffs({
             handoffs: [...effectiveHandoffs, ...retryHandoff.handoffs],
-            deferInline: compact || slashCommand,
+            deferInline: compact || deferForSlashCommand,
             providerThread: targetThread,
             runId: run.id,
             budget: deliveryTarget.budget,
@@ -3198,7 +3206,7 @@ export const layer: Layer.Layer<
           const redeliveredSideChatHandoff =
             activeSideChatHandoff?.delivery === undefined ? undefined : pendingSideChatHandoff;
           const deferSideChatContext =
-            activeSideChatHandoff !== undefined && (compact || slashCommand);
+            activeSideChatHandoff !== undefined && (compact || deferForSlashCommand);
           // Like history, the side chat context waits for a turn that sends a prompt.
           const sideChatContext =
             activeSideChatHandoff === undefined || deferSideChatContext
@@ -3221,7 +3229,7 @@ export const layer: Layer.Layer<
           const { resume: _resume, ...contextInput } = startInput;
           const { message: resumeMessage, resume: _resumeIntent, ...resumeInput } = startInput;
           const missedAttachments =
-            compact || slashCommand
+            compact || deferForSlashCommand
               ? []
               : retryHandoff.attachments.filter(
                   (missed) =>
@@ -3232,7 +3240,66 @@ export const layer: Layer.Layer<
           // A resume that must be prompted still needs a request, or the agent has nothing to do.
           const requestText =
             turnInput.resume && prompted && userText === "" ? RESUME_PROMPT : userText;
-          const text = slashCommand ? userText : withInlineContext(context, requestText);
+          const baseText = deferForSlashCommand
+            ? userText
+            : withInlineContext(context, requestText);
+          const baseUserText = deferForSlashCommand ? userText : requestText;
+          const baseInlineContextLength =
+            baseText === baseUserText ? 0 : baseText.length - baseUserText.length;
+          const effectiveAttachments =
+            missedAttachments.length === 0
+              ? turnInput.message.attachments
+              : [...missedAttachments, ...turnInput.message.attachments];
+
+          let finalText = baseText;
+          let finalInlineContextLength = baseInlineContextLength;
+          if (isCloudTurn && !compact && !(turnInput.resume && !prompted)) {
+            const cwd = resolvedRuntimePolicy.cwd ?? undefined;
+            let providers: ReadonlyArray<ServerProvider> = [];
+            if (Option.isSome(providerRegistryOption)) {
+              const registry = providerRegistryOption.value;
+              const initial = yield* registry.getProviders;
+              const active = initial.find(
+                (provider) => provider.instanceId === run.providerInstanceId,
+              );
+              const needsSnapshot =
+                cwd !== undefined &&
+                active !== undefined &&
+                !active.workspaceSnapshots?.some((snapshot) => snapshot.cwd === cwd);
+              providers =
+                needsSnapshot &&
+                (yield* fileSystem.exists(cwd).pipe(Effect.orElseSucceed(() => false)))
+                  ? yield* registry
+                      .refreshWorkspaceSnapshot({ instanceId: run.providerInstanceId, cwd })
+                      .pipe(Effect.orElseSucceed(() => initial))
+                  : initial;
+            }
+            const settings = yield* serverSettings.getSettings.pipe(
+              Effect.orElseSucceed(() => undefined),
+            );
+            if (settings !== undefined) {
+              const hydrated = yield* hydrateCloudTurnPrompt({
+                text: baseText,
+                inlineContextLength: baseInlineContextLength,
+                attachments: effectiveAttachments,
+                appContext: turnInput.appContext,
+                interactionMode: resolvedRuntimePolicy.interactionMode,
+                isFirstTurn: targetThread.nativeThreadRef?.nativeId == null,
+                providerInstanceId: run.providerInstanceId,
+                cwd,
+                projectId: projection.thread.projectId,
+                toolOverrides: projection.thread.toolOverrides,
+                settings,
+                providers,
+                attachmentsDir: serverConfig.attachmentsDir,
+                fileSystem,
+                path,
+              });
+              finalText = hydrated.text;
+              finalInlineContextLength = hydrated.inlineContextLength;
+            }
+          }
+
           const operation =
             turnInput.resume && !prompted
               ? (session.resumeTurn?.({ ...resumeInput, messageId: resumeMessage.messageId }) ??
@@ -3246,14 +3313,14 @@ export const layer: Layer.Layer<
                   ...(prompted ? contextInput : startInput),
                   message: {
                     ...turnInput.message,
-                    text,
+                    text: finalText,
                     ...(missedAttachments.length === 0
                       ? {}
-                      : { attachments: [...missedAttachments, ...turnInput.message.attachments] }),
+                      : { attachments: effectiveAttachments }),
                   },
-                  ...(text === userText
+                  ...(finalInlineContextLength === 0
                     ? {}
-                    : { inlineContextLength: text.length - userText.length }),
+                    : { inlineContextLength: finalInlineContextLength }),
                 });
           yield* operation.pipe(
             // Clear pending handoff markers for refused prompts so the next turn retains the native session.
@@ -3444,9 +3511,10 @@ export const layer: Layer.Layer<
               }),
         ),
       );
-      const deliverySession = carriesPendingContext
-        ? makeDeliverySession(session, startWithHandoffs)
-        : session;
+      const deliverySession =
+        carriesPendingContext || resolvedRuntimePolicy.cloudExecution !== undefined
+          ? makeDeliverySession(session, startWithHandoffs)
+          : session;
       return runExecution.startRootRun({
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,

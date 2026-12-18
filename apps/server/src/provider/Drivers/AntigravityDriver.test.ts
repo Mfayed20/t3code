@@ -18,6 +18,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -425,6 +426,14 @@ const layerDeps = ServerConfig.layerTest(process.cwd(), {
 );
 const layerTest = ProviderHostLive.layer.pipe(
   Layer.provideMerge(ServerSecretStore.layer),
+  Layer.provideMerge(
+    Layer.succeed(
+      PtyAdapter.PtyAdapter,
+      PtyAdapter.PtyAdapter.of({
+        spawn: () => Effect.die(new Error("PtyAdapter.spawn is unused in AntigravityDriver tests")),
+      }),
+    ),
+  ),
   Layer.provideMerge(layerDeps),
 );
 

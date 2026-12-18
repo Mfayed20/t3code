@@ -1853,6 +1853,18 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
     }),
+    listCloudEnvironments: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:list-cloud-environments",
+      tag: WS_METHODS.providerCloudEnvironmentsList,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.instanceId]),
+      },
+    }),
+    createCloudEnvironment: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:create-cloud-environment",
+      tag: WS_METHODS.providerCloudEnvironmentsCreate,
+    }),
     refreshProviders: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:refresh-providers",
       tag: WS_METHODS.serverRefreshProviders,

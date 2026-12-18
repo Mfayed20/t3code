@@ -26,6 +26,7 @@ import {
   spawnAndCollect,
   type ProviderProbeResult,
 } from "@t3tools/provider-core/server/snapshotProbe";
+import { MUSE_CLOUD_CAPABILITIES } from "./cloudAdapter.ts";
 
 const MUSE_PRESENTATION = {
   displayName: "Muse Code",
@@ -33,6 +34,7 @@ const MUSE_PRESENTATION = {
   reportsContextWindow: true,
   // Muse has no accept-edits mode.
   supportedRuntimeModes: ["approval-required", "auto", "full-access"],
+  cloudCapabilities: MUSE_CLOUD_CAPABILITIES,
 } as const;
 
 const FALLBACK_CAPABILITIES = museModelCapabilities();

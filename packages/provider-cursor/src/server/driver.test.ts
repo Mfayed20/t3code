@@ -450,4 +450,262 @@ it.layer(layerTest)("CursorDriver", (it) => {
       });
     }),
   );
+
+  it.effect(
+    "exposes Cursor Cloud capabilities, syncs/creates cloud environments, routes cloud turns, and skips HTTP when disabled",
+    () =>
+      Effect.gen(function* () {
+        const disabledInstance = yield* CursorDriver.create({
+          instanceId: ProviderInstanceId.make("cursor-cloud-disabled"),
+          displayName: "Disabled Cursor",
+          enabled: false,
+          environment: [],
+          config: CursorDriver.defaultConfig(),
+        });
+        const disabledSnapshot = yield* disabledInstance.snapshot.refresh;
+        expect(disabledSnapshot.status).toBe("disabled");
+        expect(disabledSnapshot.cloudCapabilities).toEqual({
+          supported: true,
+          executionMode: "native_cloud",
+          environmentIdKind: "environment_id",
+          supportsDefaultEnvironment: true,
+          supportsAccountEnvironmentSync: true,
+          supportsCreateEnvironment: true,
+          supportsRepoMatching: true,
+          supportsLiveSessionUrl: true,
+          supportsCancel: true,
+          supportsCreateConfig: false,
+        });
+        expect(disabledSnapshot.cloudEnvironments).toBeUndefined();
+
+        let envListCalls = 0;
+        const cloudApiRequests: Array<string> = [];
+        const ssePayload = [
+          `event: assistant\ndata: ${JSON.stringify({ delta: "Routed to Cursor Cloud." })}\n\n`,
+          `event: result\ndata: ${JSON.stringify({ text: "Routed to Cursor Cloud." })}\n\n`,
+        ].join("");
+        const client = HttpClient.make((request) => {
+          cloudApiRequests.push(`${request.method} ${request.url}`);
+          if (request.url.endsWith("/v1/me")) {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json({
+                  apiKeyName: "Cloud Key",
+                  createdAt: "2026-01-01T00:00:00.000Z",
+                  userEmail: "cloud@example.com",
+                }),
+              ),
+            );
+          }
+          if (request.url.endsWith("/v1/models")) {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json({ items: [{ id: "auto", displayName: "Auto" }] }),
+              ),
+            );
+          }
+          if (request.url.endsWith("/v1/environments") && request.method === "GET") {
+            envListCalls += 1;
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json({
+                  environments: [
+                    {
+                      id: "env_cursor_synced",
+                      name: "Synced Env",
+                      repository: "pingdotgg/t3code",
+                      networkAccess: "limited",
+                      isDefault: true,
+                    },
+                  ],
+                }),
+              ),
+            );
+          }
+          if (request.url.endsWith("/v1/environments") && request.method === "POST") {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json({
+                  environment: {
+                    id: "env_cursor_created",
+                    name: "Created Env",
+                    repository: "acme/staging",
+                  },
+                }),
+              ),
+            );
+          }
+          if (request.url.endsWith("/v1/agents") && request.method === "POST") {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json({ id: "agent_routed_1", runId: "run_routed_1" }),
+              ),
+            );
+          }
+          if (request.url.includes("/stream")) {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(ssePayload, {
+                  status: 200,
+                  headers: { "content-type": "text/event-stream" },
+                }),
+              ),
+            );
+          }
+          return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({})));
+        });
+
+        const instanceId = ProviderInstanceId.make("cursor-cloud-enabled");
+        const instance = yield* CursorDriver.create({
+          instanceId,
+          displayName: "Cloud Cursor",
+          enabled: true,
+          environment: [{ name: "CURSOR_API_KEY", value: "cloud-live-key", sensitive: true }],
+          config: {
+            ...CursorDriver.defaultConfig(),
+            cloudEnvironments: [
+              {
+                id: "cfg-1",
+                label: "Configured Env",
+                environmentId: "env_cursor_settings",
+              },
+            ],
+          },
+        }).pipe(Effect.provideService(HttpClient.HttpClient, client));
+
+        // Passive snapshot refresh must perform zero live cloud environment network probes.
+        const readySnapshot = yield* instance.snapshot.refresh;
+        expect(readySnapshot.status).toBe("ready");
+        expect(readySnapshot.cloudCapabilities?.executionMode).toBe("native_cloud");
+        expect(readySnapshot.cloudEnvironments?.map((env) => env.id)).toEqual([
+          "env_cursor_settings",
+        ]);
+        expect(envListCalls).toBe(0);
+
+        const explicitList = yield* instance.cloudEnvironments!.list({ refresh: false });
+        expect(explicitList.environments.map((env) => env.id)).toEqual(["env_cursor_synced"]);
+        expect(envListCalls).toBe(1);
+
+        // Subsequent passive snapshot reads cached live + configured entries without probing.
+        const snapshotAfterSync = yield* instance.snapshot.refresh;
+        expect(snapshotAfterSync.cloudEnvironments?.map((env) => env.id)).toEqual([
+          "env_cursor_synced",
+          "env_cursor_settings",
+        ]);
+        expect(envListCalls).toBe(1);
+
+        const cachedList = yield* instance.cloudEnvironments!.list({ refresh: false });
+        expect(cachedList.environments.map((env) => env.id)).toEqual(["env_cursor_synced"]);
+        expect(envListCalls).toBe(1);
+
+        const created = yield* instance.cloudEnvironments!.create!({
+          name: "Created Env",
+          cwd: "acme/staging",
+        });
+        expect(created.environment?.id).toBe("env_cursor_created");
+        const afterCreate = yield* instance.cloudEnvironments!.list({ refresh: false });
+        expect(afterCreate.environments.map((env) => env.id)).toEqual([
+          "env_cursor_created",
+          "env_cursor_synced",
+        ]);
+        expect(envListCalls).toBe(1);
+
+        const snapshotAfterCreate = yield* instance.snapshot.refresh;
+        expect(snapshotAfterCreate.cloudEnvironments?.map((env) => env.id)).toEqual([
+          "env_cursor_created",
+          "env_cursor_synced",
+          "env_cursor_settings",
+        ]);
+        expect(envListCalls).toBe(1);
+
+        yield* instance.invalidateCaches!;
+        const snapshotAfterInvalidate = yield* instance.snapshot.refresh;
+        expect(snapshotAfterInvalidate.cloudEnvironments?.map((env) => env.id)).toEqual([
+          "env_cursor_settings",
+        ]);
+        expect(envListCalls).toBe(1);
+
+        yield* instance.cloudEnvironments!.list({ refresh: false });
+        expect(envListCalls).toBe(2);
+
+        const threadId = ThreadId.make("cursor-cloud-routed-thread");
+        const modelSelection = { instanceId, model: "auto" };
+        const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+          cloudExecution: { environmentId: "env_cursor_synced" },
+        });
+        const runtime = yield* instance.orchestrationAdapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("cursor-cloud-routed-session"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* runtime.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const now = yield* DateTime.now;
+        yield* runtime.startTurn({
+          threadId,
+          providerThread,
+          modelSelection,
+          runtimePolicy,
+          runId: RunId.make("cursor-cloud-routed-run-1"),
+          runOrdinal: 1,
+          providerTurnOrdinal: 1,
+          attemptId: RunAttemptId.make("cursor-cloud-routed-attempt-1"),
+          rootNodeId: NodeId.make("cursor-cloud-routed-node-1"),
+          appThread: {
+            id: threadId,
+            projectId: ProjectId.make("cursor-cloud-project"),
+            createdBy: "user",
+            creationSource: "web",
+            title: "Cursor cloud route test",
+            providerInstanceId: instanceId,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+            cloudExecution: { environmentId: "env_cursor_synced" },
+            activeProviderThreadId: providerThread.id,
+            lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+            forkedFrom: null,
+            createdAt: now,
+            updatedAt: now,
+            archivedAt: null,
+            settledOverride: null,
+            settledAt: null,
+            lastVisitedAt: null,
+            deletedAt: null,
+          },
+          message: {
+            messageId: MessageId.make("cursor-cloud-routed-msg-1"),
+            createdBy: "user",
+            creationSource: "web",
+            text: "Run in cloud",
+            attachments: [],
+          },
+        });
+        const turnEvents = yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+        );
+        const completed = turnEvents.find(
+          (ev): ev is Extract<ProviderAdapter.ProviderAdapterEvent, { type: "message.updated" }> =>
+            ev.type === "message.updated" && !ev.message.streaming,
+        );
+        expect(completed?.message.text).toBe("Routed to Cursor Cloud.");
+        expect(cloudApiRequests.some((entry) => entry.endsWith("/v1/agents"))).toBe(true);
+      }),
+  );
 });

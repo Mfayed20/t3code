@@ -1,23 +1,32 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { UnifiedSettings } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ModelSelection,
+  ProviderInstanceId,
+  RuntimeMode,
+  ServerProvider,
+  ThreadCloudExecution,
+  ThreadId,
+  UnifiedSettings,
+} from "@t3tools/contracts";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
-import { useMessages } from "gt-react";
-import type { Dispatch } from "react";
+import { msg, useMessages } from "gt-react";
+import type { Dispatch, SetStateAction } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ThreadId,
-  RuntimeMode,
-} from "@t3tools/contracts";
 import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
-import { type SetStateAction } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toastManager } from "../ui/toast";
+import {
+  cloudProviderDisplayName,
+  mergeProviderCloudEnvironments,
+  readProviderCloudEnvironments,
+  resolvePinnedCloudDefaultTarget,
+  supportsCloudExecution,
+  supportsDefaultCloudEnvironment,
+  type ResolvedPinnedCloudDefaultTarget,
+} from "@t3tools/client-runtime/cloud-environments";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
 import {
   draftModelSelectionApplies,
@@ -36,6 +45,9 @@ import {
   deriveLockedProvider,
   makeModelDisabledReason,
 } from "../ChatView.logic";
+
+export { resolvePinnedCloudDefaultTarget, type ResolvedPinnedCloudDefaultTarget };
+
 interface ComposerSelectionInput {
   readonly environmentId: EnvironmentId;
   readonly composerDraftTarget: ComposerThreadTarget;
@@ -49,9 +61,12 @@ interface ComposerSelectionInput {
   readonly providerStatuses: ReadonlyArray<ServerProvider>;
   readonly lockedProvider: ReturnType<typeof deriveLockedProvider>;
   readonly supportsProviderSwitchingViaHandoff: boolean;
+  readonly supportsModelSwitchInSession?: boolean;
   readonly multipleModelSelections: ReadonlyArray<ModelSelection> | null;
   readonly runtimeMode: RuntimeMode;
   readonly isLocalDraftThread: boolean;
+  readonly activeCloudExecution?: ThreadCloudExecution | null | undefined;
+  readonly serverCloudExecution?: ThreadCloudExecution | null | undefined;
   readonly canOverrideServerThreadEnvMode: boolean;
   readonly setPendingServerThreadEnvModeEntry: Dispatch<
     SetStateAction<{ readonly threadId: ThreadId; readonly mode: DraftThreadEnvMode } | null>
@@ -78,9 +93,12 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     providerStatuses,
     lockedProvider,
     supportsProviderSwitchingViaHandoff,
+    supportsModelSwitchInSession = true,
     multipleModelSelections,
     runtimeMode,
     isLocalDraftThread,
+    activeCloudExecution,
+    serverCloudExecution,
     canOverrideServerThreadEnvMode,
     setPendingServerThreadEnvModeEntry,
     setPendingServerThreadStartFromOriginByThreadId,
@@ -93,6 +111,12 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   );
   const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
+  const setComposerCloudExecution = useComposerDraftStore(
+    (store) => store.setComposerCloudExecution,
+  );
+  const clearComposerCloudExecution = useComposerDraftStore(
+    (store) => store.clearComposerCloudExecution,
+  );
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const applyThreadModelPick = useApplyThreadModelPick();
 
@@ -125,6 +149,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       ? {
           hasStartedSession,
           supportsProviderSwitchingViaHandoff,
+          supportsModelSwitchInSession,
           currentModelSelection,
           currentProviderInstanceId: runtimeProviderInstanceId,
         }
@@ -227,6 +252,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       {
         hasStartedSession: activeRuntime !== null,
         supportsProviderSwitchingViaHandoff,
+        supportsModelSwitchInSession,
         currentModelSelection: activeThread.modelSelection,
         currentProviderInstanceId: activeRuntime?.providerInstanceId ?? null,
         nextModelSelection,
@@ -246,6 +272,103 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       explicit: true,
       replaceOptions: true,
     });
+    if (instanceId !== shownInstanceId) {
+      const currentlyInCloud =
+        activeCloudExecution !== undefined
+          ? activeCloudExecution !== null
+          : isLocalDraftThread
+            ? draftThread?.cloudExecution != null
+            : (storedDraft?.cloudExecutionExplicit
+                ? storedDraft.cloudExecution
+                : activeThread.cloudExecution) != null;
+      const effectiveServerCloud =
+        serverCloudExecution !== undefined
+          ? serverCloudExecution
+          : (activeThread.cloudExecution ?? null);
+      const returningToServerProvider =
+        !isLocalDraftThread && instanceId === activeThread.modelSelection.instanceId;
+      if (returningToServerProvider && currentlyInCloud && effectiveServerCloud !== null) {
+        // Restoring the active server thread's provider restores its exact Cloud environment ID.
+        clearComposerCloudExecution(composerDraftTarget);
+      } else {
+        const providerName = cloudProviderDisplayName(entry?.driver, entry?.displayName, messages);
+        let nextCloudExecution: ThreadCloudExecution | null = null;
+        let missingConfiguredCloudTarget = false;
+        if (currentlyInCloud && supportsCloudExecution(entry?.cloudCapabilities)) {
+          if (supportsDefaultCloudEnvironment(entry?.cloudCapabilities)) {
+            nextCloudExecution = {};
+          } else {
+            const pinnedDefault = useComposerDraftStore.getState().pinnedCloudDefault;
+            if (
+              pinnedDefault?.providerInstanceId === instanceId &&
+              pinnedDefault.environmentId?.trim()
+            ) {
+              nextCloudExecution = {
+                environmentId: pinnedDefault.environmentId.trim(),
+                ...(pinnedDefault.label?.trim() ? { label: pinnedDefault.label.trim() } : {}),
+              };
+            } else {
+              const manualEnvs = Object.hasOwn(settings.providerInstances, instanceId)
+                ? readProviderCloudEnvironments(settings.providerInstances[instanceId]?.config)
+                : [];
+              const firstConfigured = mergeProviderCloudEnvironments(
+                entry?.cloudEnvironments,
+                manualEnvs,
+              )[0];
+              if (firstConfigured) {
+                nextCloudExecution = {
+                  environmentId: firstConfigured.environmentId,
+                  label: firstConfigured.label,
+                };
+              } else {
+                missingConfiguredCloudTarget = true;
+              }
+            }
+          }
+        }
+        if (isLocalDraftThread) {
+          setDraftThreadContext(composerDraftTarget, {
+            cloudExecution: nextCloudExecution,
+            cloudExecutionExplicit: true,
+          });
+        } else if (currentlyInCloud) {
+          setComposerCloudExecution(composerDraftTarget, nextCloudExecution);
+        }
+        if (currentlyInCloud && nextCloudExecution === null) {
+          if (missingConfiguredCloudTarget) {
+            toastManager.add({
+              type: "warning",
+              title: messages(msg`Switched to local for ${{ provider: providerName }}`),
+              description: messages(
+                msg`No Cloud or remote targets are configured for ${{ provider: providerName }} yet.`,
+              ),
+              actionProps: {
+                children: messages(msg("Configure Cloud target…")),
+                onClick: () => openProviderSetup(instanceId),
+              },
+            });
+          } else if (!supportsCloudExecution(entry?.cloudCapabilities)) {
+            toastManager.add({
+              type: "info",
+              title: messages(msg`Switched to local for ${{ provider: providerName }}`),
+              description: messages(
+                msg`${{ provider: providerName }} does not support Cloud execution.`,
+              ),
+            });
+          }
+        }
+      }
+    } else if (
+      isLocalDraftThread &&
+      draftThread?.cloudExecution == null &&
+      activeCloudExecution != null
+    ) {
+      // Switching models within a pinned cloud provider keeps the pre-applied cloud target.
+      setDraftThreadContext(composerDraftTarget, {
+        cloudExecution: activeCloudExecution,
+        cloudExecutionExplicit: true,
+      });
+    }
     setStickyComposerModelSelection(nextModelSelection);
     if (!isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
     if (options?.focusComposer !== false) scheduleComposerFocus();

@@ -100,6 +100,18 @@ const CLAUDE_PRESENTATION = {
   displayName: "Claude",
   showInteractionModeToggle: true,
   reportsContextWindow: true,
+  cloudCapabilities: {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "environment_id",
+    supportsDefaultEnvironment: true,
+    supportsAccountEnvironmentSync: true,
+    supportsCreateEnvironment: true,
+    supportsRepoMatching: true,
+    supportsLiveSessionUrl: true,
+    supportsCancel: true,
+    supportsCreateConfig: true,
+  },
 } as const;
 function toTitleCaseWords(value: string): string {
   const parts: Array<string> = [];

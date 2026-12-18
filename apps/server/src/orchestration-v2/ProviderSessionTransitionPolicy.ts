@@ -33,6 +33,7 @@ export function decideProviderSessionTransition(input: {
   readonly current: ProviderSessionTransitionState | null;
   readonly target: ProviderSessionTransitionTarget;
   readonly selectionTransition?: ProviderSelectionTransitionPlan;
+  readonly cloudExecutionChanged?: boolean;
 }): ProviderSessionTransition {
   if (!input.target.available) {
     return { type: "reject", reason: "The target provider instance is unavailable." };
@@ -46,7 +47,11 @@ export function decideProviderSessionTransition(input: {
   const continuationCompatible =
     current.continuationIdentity.driverKind === target.continuationIdentity.driverKind &&
     current.continuationIdentity.continuationKey === target.continuationIdentity.continuationKey;
-  if (!continuationCompatible || current.driver !== target.driver) {
+  if (
+    !continuationCompatible ||
+    current.driver !== target.driver ||
+    input.cloudExecutionChanged === true
+  ) {
     return { type: "create_with_handoff" };
   }
 

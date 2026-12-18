@@ -37,9 +37,12 @@ import {
 import { secretRequestPageUrl } from "./secretRequest.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
 import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTitle.ts";
+import { ThreadCloudExecution } from "./environment.ts";
+import { CloudExecutionMode } from "./server.ts";
 import {
   ThreadGroup,
   OrchestrationV2Actor,
+  OrchestrationV2CloudHandoffOrigin,
   OrchestrationV2CreationSource,
   OrchestrationV2DelegatedFrom,
   OrchestrationV2FileOperation,
@@ -146,6 +149,11 @@ export const OrchestratorMcpTarget = Schema.Struct({
     ProjectId.annotate({
       description:
         "With `environmentId`: its project to run in. Default: the one with this project's repository.",
+    }),
+  ),
+  cloudExecution: Schema.optional(
+    ThreadCloudExecution.annotate({
+      description: "Run in Cloud; {} uses provider default env. Needs full-access.",
     }),
   ),
 });
@@ -489,6 +497,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   readOnly: OrchestratorMcpThreadReadOnly,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
   itemCount: NonNegativeInt,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
@@ -551,6 +560,7 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   readOnly: OrchestratorMcpThreadReadOnly,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
   runCount: NonNegativeInt,
   itemCount: NonNegativeInt,
   pendingRequestCount: NonNegativeInt,
@@ -774,6 +784,22 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
   canRunChildTask: Schema.Boolean,
   canRunCrossProviderChildTask: Schema.Boolean,
   constraints: Schema.Array(Schema.String),
+  cloud: Schema.optional(
+    Schema.Struct({
+      executionMode: CloudExecutionMode,
+      supportsDefaultEnvironment: Schema.Boolean,
+      environments: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            name: Schema.String,
+            repo: Schema.optional(Schema.String),
+            isDefault: Schema.optional(Schema.Boolean),
+          }),
+        ),
+      ),
+    }),
+  ),
 });
 export type OrchestratorMcpProviderCapability = typeof OrchestratorMcpProviderCapability.Type;
 
@@ -805,6 +831,10 @@ export const OrchestratorMcpThreadImportInput = Schema.Struct({
   /** The checkout the thread works in here, already prepared. Omit for the project root. */
   worktreePath: Schema.optional(TrimmedNonEmptyString),
   branch: Schema.optional(GitRefName),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
+  cloudHandoffOrigin: Schema.optional(OrchestrationV2CloudHandoffOrigin),
+  /** When importing from Cloud to a local machine, fetch and check out `branch` into a worktree. */
+  pullCloudBranch: Schema.optional(Schema.Boolean),
   /**
    * The thread's git work, uploaded with t3_attachment_prepare_upload: a
    * bundle of its branch and working tree. It lands in a new worktree here,

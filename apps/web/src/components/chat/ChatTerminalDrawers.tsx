@@ -4,6 +4,8 @@ import {
   scopedThreadKey,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
+import { T } from "gt-react";
+import { MonitorIcon } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -21,10 +23,12 @@ import {
   PersistentThreadTerminalDrawer,
   type PersistentTerminalLaunchContext,
 } from "../PersistentThreadTerminals";
+import { Badge } from "../ui/badge";
 
 interface ChatTerminalDrawersProps {
   readonly activeThreadKey: string | null;
   readonly activeTerminalOpen: boolean;
+  readonly isCloudExecution?: boolean;
   readonly composerHeight: number;
   readonly launchContext: PersistentTerminalLaunchContext | null;
   readonly onTerminalOpenChange: (open: boolean) => void;
@@ -100,22 +104,40 @@ export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
     return mountedThreadRef ? [{ key: mountedThreadKey, threadRef: mountedThreadRef }] : [];
   });
 
-  return mountedTerminalThreadRefs.map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (
-    <PersistentThreadTerminalDrawer
-      key={mountedThreadKey}
-      threadRef={mountedThreadRef}
-      threadId={mountedThreadRef.threadId}
-      active={mountedThreadKey === activeThreadKey}
-      composerHeight={mountedThreadKey === activeThreadKey ? props.composerHeight : 0}
-      launchContext={mountedThreadKey === activeThreadKey ? props.launchContext : null}
-      onTerminalOpenChange={props.onTerminalOpenChange}
-      toggleShortcutLabel={props.toggleShortcutLabel}
-      splitShortcutLabel={props.splitShortcutLabel}
-      splitVerticalShortcutLabel={props.splitVerticalShortcutLabel}
-      newShortcutLabel={props.newShortcutLabel}
-      closeShortcutLabel={props.closeShortcutLabel}
-      keybindings={props.keybindings}
-      onAddTerminalContext={props.onAddTerminalContext}
-    />
-  ));
+  return (
+    <>
+      {props.isCloudExecution && props.activeTerminalOpen && activeThreadKey ? (
+        <div
+          role="note"
+          className="flex shrink-0 items-center gap-2 border-t border-border/60 bg-muted/30 px-3 py-1 text-xs text-muted-foreground"
+        >
+          <Badge variant="outline" size="sm">
+            <MonitorIcon aria-hidden="true" />
+            <T>Local terminal</T>
+          </Badge>
+          <span className="min-w-0 truncate">
+            <T>Running in the local checkout on this machine, not the remote Cloud sandbox.</T>
+          </span>
+        </div>
+      ) : null}
+      {mountedTerminalThreadRefs.map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (
+        <PersistentThreadTerminalDrawer
+          key={mountedThreadKey}
+          threadRef={mountedThreadRef}
+          threadId={mountedThreadRef.threadId}
+          active={mountedThreadKey === activeThreadKey}
+          composerHeight={mountedThreadKey === activeThreadKey ? props.composerHeight : 0}
+          launchContext={mountedThreadKey === activeThreadKey ? props.launchContext : null}
+          onTerminalOpenChange={props.onTerminalOpenChange}
+          toggleShortcutLabel={props.toggleShortcutLabel}
+          splitShortcutLabel={props.splitShortcutLabel}
+          splitVerticalShortcutLabel={props.splitVerticalShortcutLabel}
+          newShortcutLabel={props.newShortcutLabel}
+          closeShortcutLabel={props.closeShortcutLabel}
+          keybindings={props.keybindings}
+          onAddTerminalContext={props.onAddTerminalContext}
+        />
+      ))}
+    </>
+  );
 }

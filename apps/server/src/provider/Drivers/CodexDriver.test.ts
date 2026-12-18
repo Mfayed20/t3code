@@ -327,7 +327,15 @@ it.layer(layerTest)("CodexDriver", (it) => {
                 "https://auth.openai.com/.well-known/openid-configuration",
                 "https://auth.openai.com/revoke",
                 "https://api.openai.com/v1/models",
+                "https://chatgpt.com/api/codex-cloud/v1/environment-configs?scope=user&limit=100&omitDraft=true",
+                "https://chatgpt.com/backend-api/wham/environments",
               ]).toContain(request.url);
+              if (
+                request.url.includes("/environment-configs") ||
+                request.url.endsWith("/environments")
+              ) {
+                return HttpClientResponse.fromWeb(request, Response.json({ items: [] }));
+              }
               if (request.url.endsWith("/models")) {
                 catalogTokens.push(request.headers.authorization);
                 return HttpClientResponse.fromWeb(request, Response.json({ models: [] }));

@@ -9300,7 +9300,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9309,7 +9313,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9318,7 +9326,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9327,7 +9339,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -9594,7 +9610,6 @@
   "a63790d180d14271": "Wygeneruj ponownie tytuł",
   "9d28d58651b90271": "Oznacz jako nieprzeczytane",
   "37217296b2d03faf": "Przenieś do projektu…",
-  "73b1134b02efda15": "Kontynuuj na innym komputerze…",
   "be9c6f9e4e9bd781": "Przekształć w projekt",
   "662e3aee2fab6995": "Zachowanie automatycznego dokańczania",
   "b342eb56e62beedd": "Zgodnie z ustawieniami",
@@ -10903,8 +10918,6 @@
   "18d166056c1ab6ff": "Przestań udostępniać",
   "7a2d510eac9e4587": "Link gościa wygasł",
   "a43197fc01c3931b": "Nie udało się przenieść wątku.",
-  "f8aff030f772cdeb": "Komputer, na którym kontynuować",
-  "95aa1ee493ef0d9d": "Odpytywanie powiązanych komputerów…",
   "3142a6397a47397d": "Wybierz komputer",
   "bd89fcb9c155edd4": [["machine"], " (jeszcze niepowiązany)"],
   "abb2b1c0ab8a69cf": [
@@ -10914,7 +10927,6 @@
   ],
   "0f07629ec19e8b16": "Na tej maszynie nie ma dostępnego projektu.",
   "ecda9fcf706022e0": "Dodaj projekt i przenieś",
-  "f857fb59247dda45": "Przenieść ten wątek na inny komputer?",
   "1ad453f8658db1fe": "Przenosi się z rozmową i kodem, łącznie z niezatwierdzonymi zmianami. Ta kopia staje się tylko do odczytu.",
   "6b2743e5e1d65c18": "Tylko osoba, która może uruchamiać agentów na tym komputerze, może go przenieść lub odmówić.",
   "21d0ab2cb7685f9c": "Nie teraz",
@@ -11808,13 +11820,8 @@
   "8b89c0dbe806dc05": ["Nie udało się przenieść na ", ["machine"]],
   "54aa046892677e0e": "Spróbuj ponownie",
   "ad21c43bec138cbf": ["Nie udało się przenieść wątku na ", ["machine"]],
-  "eb1ec0903b8ed338": "Ten komputer nie ma powiązanych komputerów.",
-  "36b67972144524cb": "Powiąż jeden w Ustawieniach",
   "6984eaf8ef935d1e": "Przenieś wątek",
   "66e4b3e778f6dc5b": ["Przenieś na ", ["machine"]],
-  "5c22704c8f35eb62": "Kontynuuj na innym komputerze",
-  "f174b5d3c91658f9": "Wątek przenosi się z rozmową i kodem, łącznie z niewypchniętymi commitami i niezatwierdzonymi zmianami. Ta kopia staje się tylko do odczytu.",
-  "619892264737e0aa": "Odpytywanie powiązanych komputerów…",
   "560be3ec0622a04c": "w toku",
   "f854bef94bef8739": "zakończone niepowodzeniem",
   "5eec9a47686ed263": "zatrzymane",
@@ -14774,7 +14781,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16627,7 +16644,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17406,7 +17430,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -25431,8 +25460,21 @@
   "a0a40e4f3b7652dd": [["label"], ": wpisy"],
   "6bfbb7478e35f0f6": "słownik",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " przez ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
   "c626556267b04869": "Nie wysłano podyktowanej wiadomości. Zabezpiecz lub usuń klucze w pierwotnej wersji roboczej i wyślij ponownie.",
@@ -25456,11 +25498,21 @@
     " w ustawieniach Kontroli wersji."
   ],
   "a21254b9f28477f8": ["Konto ", ["label"], " dla ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Domyślne (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Domyślne (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Domyślne",
   "9074ac3bf0bf490a": [
     "Ten login nie jest już zalogowany, więc ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " używa konta domyślnego."
   ],
   "4e1b110c75783939": "Usuń nadpisanie",
@@ -25475,5 +25527,303 @@
   "db7510b9fd01d062": "Nadpisania",
   "4b0d04596075e4c8": "Każde repozytorium używa konta domyślnego. Dodaj nadpisanie, aby użyć innego loginu dla właściciela lub repozytorium.",
   "1c62629150f90c20": "Wszystkie repozytoria tego właściciela",
-  "d474542c17ada902": "Dodaj nadpisanie"
+  "d474542c17ada902": "Dodaj nadpisanie",
+  "e9b0ae6629a0dbfc": "Nie udało się otworzyć wątku w nowej karcie",
+  "1f5e66355016eb4b": "Przenieś na inną maszynę…",
+  "9b311f1eb0d1084f": "Rozpocznij nowy czat, aby zmienić model",
+  "9a83aa5798aeb79e": "Ta sesja nie obsługuje zmiany modelu po jej rozpoczęciu.",
+  "357b5ac7b6861f0e": "Kontynuuj w chmurze lub na innej maszynie…",
+  "cef6d7e09186e51c": "Pobierz wątek lokalnie…",
+  "3c6a7abbac31e16a": "Przenieś wątek do chmury…",
+  "ee5b6efcf66ff341": "Otwórz w chmurze",
+  "948c9e52d99fcded": "Identyfikator repozytorium (owner/repo) używany do uruchamiania w chmurze.",
+  "0a6cae15d31709d6": "Załączniki binarne mogą nie być czytelne w sesjach w chmurze",
+  "abbdc08db81ff479": "Obrazy oraz pliki tekstowe i z kodem są przekazywane do chmury; pozostałe pliki binarne pozostają lokalne.",
+  "63ff2573137f35fb": "W sesjach w chmurze nie można odwoływać się do folderów lokalnych",
+  "5944d545b9f6c132": ["Uruchomiono w chmurze: ", ["target"]],
+  "432067a560deef77": "Uruchomiono w chmurze",
+  "be5d1a77f71f22ab": "Lokalny terminal",
+  "219bae80d1203dab": "Działa w lokalnym checkoucie na tej maszynie, a nie w zdalnej piaskownicy w chmurze.",
+  "7e9756c206a36d27": "Tylko lokalnie",
+  "75182c2db9376144": "Zsynchronizowano z chmurą",
+  "ae3a17d46ae40f9b": "Przenieść ten wątek do chmury lub na inną maszynę?",
+  "f82d60f3c482f900": "Lokalny checkout",
+  "d8c4b300d5a5924e": "Wyświetla pliki z tej maszyny, a nie ze zdalnej piaskownicy w chmurze.",
+  "fb5645ef2edaa371": "Lokalne zmiany nie zostały wypchnięte przed przeniesieniem do chmury",
+  "d32cf3690e548097": [
+    "Chmura wystartowała ze zdalnego repozytorium. Wypchnij gałąź ",
+    ["branch"],
+    " z lokalnego checkoutu, aby chmura widziała te zmiany."
+  ],
+  "909244d1ae4143f9": "Chmura wystartowała ze zdalnego repozytorium. Wypchnij lokalny checkout, aby chmura widziała te zmiany.",
+  "391c88b6064f3e45": "Kontynuuj w chmurze lub na innej maszynie",
+  "ea01507ef73859f6": ["Przełączono na tryb lokalny dla ", ["provider"]],
+  "13936457cf902e93": [
+    "Dla ",
+    ["provider"],
+    " nie skonfigurowano jeszcze żadnych celów w chmurze ani zdalnych."
+  ],
+  "173e489222c8425f": "Skonfiguruj cel w chmurze…",
+  "acceca99e41f920f": [["provider"], " nie obsługuje uruchamiania w chmurze."],
+  "389d0f6155223eac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["target"],
+          " klonuje ze zdalnego repozytorium Git. Nie zobaczy niezacommitowanych lokalnych zmian ani ",
+          ["count"],
+          " niewypchniętego commita, dopóki nie zostaną wypchnięte."
+        ],
+        "few": [
+          ["target"],
+          " klonuje ze zdalnego repozytorium Git. Nie zobaczy niezacommitowanych lokalnych zmian ani ",
+          ["count"],
+          " niewypchniętych commitów, dopóki nie zostaną wypchnięte."
+        ],
+        "many": [
+          ["target"],
+          " klonuje ze zdalnego repozytorium Git. Nie zobaczy niezacommitowanych lokalnych zmian ani ",
+          ["count"],
+          " niewypchniętych commitów, dopóki nie zostaną wypchnięte."
+        ],
+        "other": [
+          ["target"],
+          " klonuje ze zdalnego repozytorium Git. Nie zobaczy niezacommitowanych lokalnych zmian ani ",
+          ["count"],
+          " niewypchniętych commitów, dopóki nie zostaną wypchnięte."
+        ]
+      }
+    ]
+  ],
+  "2555d754b4c26588": [
+    ["target"],
+    " klonuje ze zdalnego repozytorium Git. Nie zobaczy niezacommitowanych lokalnych zmian na tej niewypchniętej gałęzi, dopóki nie zostaną wypchnięte."
+  ],
+  "bc166a614637013e": [
+    ["target"],
+    " klonuje ze zdalnego repozytorium Git. Nie zobaczy niezacommitowanych lokalnych zmian, dopóki nie zostaną wypchnięte."
+  ],
+  "2f708e25b5c76dff": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["target"],
+          " klonuje ze zdalnego repozytorium Git. Nie zobaczy ",
+          ["count"],
+          " niewypchniętego commita, dopóki nie zostanie wypchnięty."
+        ],
+        "few": [
+          ["target"],
+          " klonuje ze zdalnego repozytorium Git. Nie zobaczy ",
+          ["count"],
+          " niewypchniętych commitów, dopóki nie zostaną wypchnięte."
+        ],
+        "many": [
+          ["target"],
+          " klonuje ze zdalnego repozytorium Git. Nie zobaczy ",
+          ["count"],
+          " niewypchniętych commitów, dopóki nie zostaną wypchnięte."
+        ],
+        "other": [
+          ["target"],
+          " klonuje ze zdalnego repozytorium Git. Nie zobaczy ",
+          ["count"],
+          " niewypchniętych commitów, dopóki nie zostaną wypchnięte."
+        ]
+      }
+    ]
+  ],
+  "964ac5ab70cb22dd": [
+    ["target"],
+    " klonuje ze zdalnego repozytorium Git. Nie zobaczy tej niewypchniętej gałęzi, dopóki nie zostanie wypchnięta."
+  ],
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " klonuje ze zdalnego repozytorium Git. Nie zobaczy niewypchniętych lokalnych zmian, dopóki nie zostaną wypchnięte."
+  ],
+  "a48907f1af531825": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Niezacommitowane lokalne zmiany i ", ["count"], " niewypchnięty commit"],
+        "few": ["Niezacommitowane lokalne zmiany i ", ["count"], " niewypchnięte commity"],
+        "many": ["Niezacommitowane lokalne zmiany i ", ["count"], " niewypchniętych commitów"],
+        "other": ["Niezacommitowane lokalne zmiany i ", ["count"], " niewypchniętych commitów"]
+      }
+    ]
+  ],
+  "1578a18fff5a88f2": "Niezacommitowane lokalne zmiany na niewypchniętej gałęzi",
+  "e9c5a9289c15b8a7": "Niezacommitowane lokalne zmiany",
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " niewypchnięty commit"],
+        "few": [["count"], " niewypchnięte commity"],
+        "many": [["count"], " niewypchniętych commitów"],
+        "other": [["count"], " niewypchniętych commitów"]
+      }
+    ]
+  ],
+  "fba2693b6742db03": "Niewypchnięta gałąź",
+  "8a316635cc9cfe2a": "Lokalne zmiany, które nie zostały wypchnięte",
+  "55dc07268ab1425a": ["/", ["command"], " działa tylko w sesjach lokalnych"],
+  "a8b55991dfad2f34": "Przełącz się z powrotem na sesję lokalną, aby użyć tego polecenia dostawcy.",
+  "33f7f3f8649c9453": [["name"], " w chmurze"],
+  "48bf962ad83929e2": "Zapisz adres URL zdalnego serwera, aby uruchamiać sesje zdalnie.",
+  "25e1259c80eff54d": "Zapisz zdalny host SSH (ssh://user@host/path lub user@host:/path), na którym zainstalowano to CLI.",
+  "e28b291c840d103f": "Utwórz zdalny projekt w chmurze dla tej przestrzeni roboczej lub połącz istniejący identyfikator projektu.",
+  "670079c14f56b5e0": "Podaj identyfikator repozytorium (owner/repo) do uruchamiania w chmurze.",
+  "9d62f5631b3c79fc": "Utwórz nowe środowisko w chmurze na swoim koncie lub połącz istniejący identyfikator.",
+  "8b5d67d9d1d99d42": "Zsynchronizuj środowiska ze swojego konta lub połącz istniejący identyfikator środowiska.",
+  "54e672ad8f6dd692": "Zdalny URL",
+  "a0d446ec2a6e4694": "Adres URL punktu końcowego zdalnego serwera do uruchamiania w chmurze.",
+  "d92ea7871de1c94e": "Cel SSH",
+  "74470858036b40ff": "Zdalny cel SSH (ssh://user@host/path lub user@host:/path).",
+  "d4159bb2f32975bc": "Projekt w chmurze",
+  "d870b64a62b9f59a": "Opcjonalny identyfikator projektu w chmurze przekazywany do CLI dostawcy.",
+  "8325b5548b46fcee": "ID środowiska",
+  "87221ca9dff86196": "Opcjonalny identyfikator środowiska w chmurze przekazywany do CLI dostawcy.",
+  "dc2a6d999d0f1c18": "Chmura",
+  "2d624edf6528decf": "Dopasowano",
+  "92e817a9eee8f0b7": "Domyślne środowisko",
+  "091bec66e317cf43": "Zarządzaj środowiskami w chmurze…",
+  "3574da49e662a99d": ["Odepnij ", ["name"], " jako domyślne dla nowych wątków"],
+  "06af9a77adca67d1": ["Przypnij ", ["name"], " jako domyślne dla nowych wątków"],
+  "f3b33cd4c81e1d9d": "Dodaj środowisko zdalne",
+  "7241900fa1ccddb7": "Dodaj środowisko zdalne…",
+  "641132f859f5b8a4": "Utwórz środowisko w chmurze…",
+  "8075900ea7c7ef72": "Przenieś na inną maszynę…",
+  "d1dcc4ab4c729db0": "Zarządzaj środowiskami w chmurze…",
+  "7eeb3a8b0b4d42e5": "Wypchnięto lokalne zmiany",
+  "7458ffd200791bed": "Twoja sesja Cloud zobaczy zaktualizowaną gałąź zdalną.",
+  "c2c9631cc37280ea": "Nie udało się wypchnąć lokalnych zmian",
+  "5b420996e4ccb1de": "Nie udało się wypchnąć lokalnych zmian Git.",
+  "100c7bb9ec03527a": "Nie udało się połączyć środowiska w chmurze",
+  "4dda7b5503c9996e": "Nie udało się zapisać środowiska w chmurze w ustawieniach dostawcy.",
+  "d6937d73caa530fc": "Lokalne zmiany nie zostały wypchnięte przed przejściem na Cloud",
+  "97650a8f99cbfdf3": "Cloud nie zobaczy jeszcze niewypchniętej lokalnej pracy. Wypchnij teraz lub wróć do lokalnego w dowolnym momencie.",
+  "e9341742b524995d": "Wypychanie…",
+  "a9125b7a5d809926": "Wypchnij lokalne zmiany teraz",
+  "3b830d78e4764f6f": "Przełącz z powrotem na lokalny",
+  "be2d261f9a31c89a": "Lokalne zmiany nie zostały wypchnięte na zdalne repozytorium",
+  "27518869c6801e0f": "Przejście do Cloud startuje ze zdalnego repozytorium. Wypchnij przed wysłaniem lub wróć do lokalnego.",
+  "a585a4ce7cc26929": "Rozpoczęcie wątku w chmurze klonuje zdalne repozytorium. Wypchnij przed wysłaniem lub przełącz się z powrotem na tryb lokalny.",
+  "3dbe6868d99afe35": "Wypchnij teraz",
+  "4b8959d847c70f26": "Otwórz w chmurze",
+  "8828dc69dff2abef": "Lokalne zmiany nie zostały wypchnięte przed przeniesieniem. Cloud startuje ze zdalnego stanu do czasu wypchnięcia.",
+  "81dcc2725304c9e7": "Lokalne zmiany wypchnięte. Ta kopia jest tylko do odczytu.",
+  "70a07a47c56adf02": ["Zaktualizowano gałąź ", ["branch"], " w repozytorium zdalnym."],
+  "ea2390620b50dd4f": "Zaktualizowano zdalne repozytorium.",
+  "1ff27a16d711eb6c": "Miejsce docelowe do kontynuacji",
+  "198fdd247deda2a9": "Sprawdzanie dostępnych miejsc docelowych…",
+  "19a7412b006f28d6": "Wybierz cel",
+  "1524d3b64152e5a5": ["Lokalne zmiany Git na ", ["branch"]],
+  "46ba4198a46ca2de": "bieżąca gałąź",
+  "d66f459dd5c3f6f8": "Lokalna synchronizacja Git przed przeniesieniem",
+  "a98a624fab274d17": "Zatwierdź i wypchnij przed przeniesieniem",
+  "12efb93ab337e1fd": "Wypchnij commity przed przeniesieniem",
+  "663600b7611161e1": "Przenieś ten wątek wraz z rozmową i kodem na połączoną maszynę, do środowiska Cloud lub z powrotem na to urządzenie. Ta kopia będzie tylko do odczytu.",
+  "58d7c142c06042e9": "Sprawdzanie dostępnych miejsc docelowych…",
+  "90e82a58fff89090": [
+    "Brak dostępnych połączonych maszyn ani środowisk w chmurze. Skonfiguruj",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "dostawców chmury"
+    },
+    " ",
+    "lub",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "połączone maszyny"
+    },
+    " ",
+    "w Ustawieniach."
+  ],
+  "4e805c29213cded4": "Środowiska Cloud",
+  "188baccce9b6dca7": "Natychmiast uwidacznia wszystkie lokalne zmiany w sesji Cloud.",
+  "ec2eeea423de094c": "Przenieś bez wypychania",
+  "4a159ec389c1d9da": "Jeśli zmienisz zdanie, nadal możesz wypchnąć zmiany później z powiadomienia w wątku w chmurze.",
+  "b2ba9597d2fa9ea4": "Pobierz zdalną gałąź do lokalnego worktree",
+  "9d05421baf6e6d4b": "Lokalne",
+  "38211ba0d6b2283f": "Wypchnąć lokalne zmiany przed przejściem na Cloud?",
+  "47bd7a2be3fb517f": "Jeśli wyślesz bez wypychania, możesz później wypchnąć lub wrócić do lokalnego z poziomu powiadomienia.",
+  "6050e5e26113ea2d": "Wyślij bez wypychania",
+  "d47d7c44d3ee8b49": "Zatwierdź, wypchnij i wyślij",
+  "669726c47a3ce08d": "Wypchnij i wyślij",
+  "79ab156621df4810": ["Dodaj zdalny serwer ", ["provider"]],
+  "6946deeb94e7b057": ["Dodaj host SSH ", ["provider"]],
+  "7447f45c57201d01": ["Nowe środowisko ", ["provider"]],
+  "101acdf50f5133a2": "Etykieta (np. Zdalny serwer)",
+  "837eb9f3656563d4": "Etykieta (np. Host budowania)",
+  "e10730710c2189ee": "Etykieta (np. t3code)",
+  "1a50ed9f2783a022": "Zapisz zdalny serwer",
+  "ff023de538f636e8": "Zapisz host SSH",
+  "c752a9a86ab09756": "Połącz środowisko",
+  "6bc036c66c8bf17f": "Nie można teraz zsynchronizować środowisk w chmurze.",
+  "9918d103261ec21b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Zsynchronizowano ", ["count"], " środowisko w chmurze."],
+        "few": ["Zsynchronizowano ", ["count"], " środowiska w chmurze."],
+        "many": ["Zsynchronizowano ", ["count"], " środowisk w chmurze."],
+        "other": ["Zsynchronizowano ", ["count"], " środowisk w chmurze."]
+      }
+    ]
+  ],
+  "8c4a057d3e914bbf": "Nie znaleziono jeszcze środowisk w chmurze na tym koncie.",
+  "436227a45d6a3fea": "Nie udało się utworzyć środowiska w chmurze.",
+  "207ae91d3062573d": "Dokończ tworzenie środowiska w portalu dostawcy, a następnie kliknij Synchronizuj.",
+  "fa91ed181bb03700": ["Otwórz ", ["provider"]],
+  "8f761dd2e82d6d3d": "Synchronizowanie…",
+  "1ed38d6ea1a40556": "Synchronizuj z konta",
+  "42e1eb02d155dd16": "Nazwa środowiska",
+  "191133a667ec3ca7": "np. t3code",
+  "bd285e910d8d3f7c": "Ograniczony",
+  "dbb9037afdecdce9": "Pełne",
+  "2858ea716710c592": "Skrypt konfiguracji (opcjonalny)",
+  "c075e32cf7e3299a": "pnpm install",
+  "96e9ef97a979f566": "Zmienne środowiskowe (opcjonalne)",
+  "61a874901c2ffc95": "NODE_ENV=development",
+  "ca7046b63d4404bd": "Wymagane utworzenie w portalu",
+  "3b87b75d755a6bf9": [
+    "Otwórz ",
+    ["provider"],
+    ", aby utworzyć środowiska, a następnie kliknij Synchronizuj z konta powyżej lub wklej poniżej istniejące ID środowiska."
+  ],
+  "fe1356241ebd3c40": "Ukryj łączenie istniejącego ID",
+  "b6e9846144b6714b": "Lub połącz istniejące ID środowiska",
+  "b3a24e36409a3da0": "Etykieta środowiska",
+  "e8d51fab360491bd": "Utwórz środowisko",
+  "775a1726d1022f4a": "Dostęp do sieci",
+  "f1d516b5f463215a": "Zapisz zdalny serwer",
+  "c28eff95a530e750": "Zapisz zdalny host SSH",
+  "9a507f28fef04098": "Połącz istniejące środowisko",
+  "614c393a42a99d4a": "Nie udało się zsynchronizować środowisk w chmurze.",
+  "497ccdec2f7fa562": "Środowiska Cloud",
+  "368eb73a01ecd1b4": "Synchronizuj",
+  "5865595bc2c6bce5": "Nowe środowisko",
+  "47b092ed6a1c487b": "Domyślne środowisko",
+  "591263cfd6ce5c5b": [
+    "Uruchamia sesje w ",
+    ["provider"],
+    " przy użyciu domyślnego środowiska CLI dostawcy."
+  ],
+  "bc8a80b073b7c898": "Zsynchronizowano",
+  "0231a1da26c42e30": ["Usuń środowisko w chmurze ", ["name"]],
+  "795f6b613f378165": "Usuń",
+  "b9d82a6c40b52613": "Plik binarny Cloud CLI",
+  "c230bb1f77b40218": "Opcjonalna ścieżka lub polecenie używane przy uruchamianiu sesji w chmurze remote-agent (domyślnie agy)."
 }

@@ -1,7 +1,11 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { ExecutionEnvironmentDescriptor } from "./environment.ts";
+import {
+  ExecutionEnvironmentDescriptor,
+  normalizeThreadCloudExecution,
+  threadCloudExecutionsEqual,
+} from "./environment.ts";
 
 const decodeDescriptor = Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor);
 
@@ -47,5 +51,26 @@ describe("ExecutionEnvironmentDescriptor", () => {
         }).capabilities.serverInstallation,
       ).toBeUndefined();
     }
+  });
+});
+
+describe("ThreadCloudExecution helpers", () => {
+  it("normalizes whitespace and compares environmentId only while ignoring label", () => {
+    expect(normalizeThreadCloudExecution(null)).toBeUndefined();
+    expect(normalizeThreadCloudExecution({ environmentId: " env_1 ", label: "  " })).toEqual({
+      environmentId: "env_1",
+    });
+    expect(threadCloudExecutionsEqual(null, undefined)).toBe(true);
+    expect(threadCloudExecutionsEqual({}, null)).toBe(false);
+    expect(threadCloudExecutionsEqual({}, {})).toBe(true);
+    expect(
+      threadCloudExecutionsEqual(
+        { environmentId: "env_1", label: "Old Label" },
+        { environmentId: " env_1 ", label: "Renamed Label" },
+      ),
+    ).toBe(true);
+    expect(threadCloudExecutionsEqual({ environmentId: "env_1" }, { environmentId: "env_2" })).toBe(
+      false,
+    );
   });
 });

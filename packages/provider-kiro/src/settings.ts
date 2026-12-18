@@ -2,6 +2,7 @@ import {
   CustomModelSetting,
   makeBinaryPathSetting,
   makeProviderSettingsSchema,
+  ProviderCloudEnvironment,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -22,6 +23,9 @@ export const KiroSettings = makeProviderSettingsSchema(
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
+    cloudEnvironments: Schema.optionalKey(Schema.Array(ProviderCloudEnvironment)).pipe(
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },

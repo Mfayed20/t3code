@@ -29,15 +29,18 @@ import {
   DEFAULT_SERVER_SETTINGS,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderSetupError,
   ServerSettings,
   ServerProvider,
   type ServerProviderSlashCommand,
   type ServerProviderUpdateState,
   type ServerSettings as ContractServerSettings,
+  TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { WindowsShellEnvironment } from "@t3tools/shared/shell";
 import { deepMerge } from "@t3tools/shared/Struct";
 import { createModelCapabilities } from "@t3tools/shared/model";
@@ -3191,6 +3194,13 @@ it.layer(
                   PortScanner.layerTest,
                   ProviderInstallationGate.layer,
                   SqlitePersistence.layerMemory,
+                  Layer.succeed(
+                    PtyAdapter.PtyAdapter,
+                    PtyAdapter.PtyAdapter.of({
+                      spawn: () =>
+                        Effect.die(new Error("Unexpected PTY spawn in ProviderRegistry.test.ts")),
+                    }),
+                  ),
                 ),
               ),
             ),
@@ -3419,6 +3429,148 @@ it.layer(
           ]);
         }).pipe(Effect.provide(runtimeServices));
       }),
+    );
+
+    it.effect(
+      "delegates listCloudEnvironments and createCloudEnvironment, updates snapshots, and maps errors",
+      () =>
+        Effect.gen(function* () {
+          const driver = ProviderDriverKind.make("claudeAgent");
+          const instanceId = ProviderInstanceId.make("claude_cloud_rpc");
+          const missingId = ProviderInstanceId.make("claude_missing");
+          const baseSnapshot = {
+            instanceId,
+            driver,
+            status: "ready",
+            enabled: true,
+            installed: true,
+            version: "2.1.0",
+            auth: { status: "authenticated" },
+            checkedAt: "2026-04-06T00:00:00.000Z",
+            models: [],
+            slashCommands: [],
+            skills: [],
+          } satisfies ServerProvider;
+
+          let refreshedCount = 0;
+          let currentEnvs: ReadonlyArray<NonNullable<ServerProvider["cloudEnvironments"]>[number]> =
+            [];
+          const instance: ProviderInstance = {
+            instanceId,
+            driverKind: driver,
+            continuationIdentity: { driverKind: driver, continuationKey: "claude:cloud-rpc" },
+            displayName: undefined,
+            enabled: true,
+            snapshot: {
+              resolveMaintenance: () =>
+                Effect.succeed(
+                  makeManualOnlyProviderMaintenanceCapabilities({
+                    provider: driver,
+                    packageName: null,
+                  }),
+                ),
+              getSnapshot: Effect.sync(() => ({
+                ...baseSnapshot,
+                cloudEnvironments: [...currentEnvs],
+              })),
+              refresh: Effect.sync(() => {
+                refreshedCount += 1;
+                return { ...baseSnapshot, cloudEnvironments: [...currentEnvs] };
+              }),
+              streamChanges: Stream.never,
+              applyUsageLimits: () => Effect.void,
+            },
+            cloudEnvironments: {
+              list: (options?: { readonly refresh?: boolean }) =>
+                Effect.sync(() => {
+                  const refresh = options?.refresh === true;
+                  currentEnvs = [
+                    {
+                      id: TrimmedNonEmptyString.make(refresh ? "env_refreshed" : "env_cached"),
+                      name: TrimmedNonEmptyString.make(refresh ? "Refreshed" : "Cached"),
+                      source: "account",
+                    },
+                  ];
+                  return {
+                    environments: [...currentEnvs],
+                    canCreateInApp: true,
+                  };
+                }),
+              create: (request) =>
+                Effect.sync(() => {
+                  const created = {
+                    id: TrimmedNonEmptyString.make("env_created"),
+                    name: request.name,
+                    source: "account" as const,
+                  };
+                  currentEnvs = [created, ...currentEnvs];
+                  return { environment: created };
+                }),
+            },
+            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+            textGeneration: {} as ProviderInstance["textGeneration"],
+          };
+
+          const instanceChanges = yield* PubSub.unbounded<void>();
+          const layerInstanceRegistry = Layer.succeed(
+            ProviderInstanceRegistry.ProviderInstanceRegistry,
+            {
+              getInstance: (requestedId) =>
+                Effect.succeed(requestedId === instanceId ? instance : undefined),
+              listInstances: Effect.succeed([instance]),
+              listUnavailable: Effect.succeed([]),
+              streamChanges: Stream.fromPubSub(instanceChanges),
+              subscribeChanges: PubSub.subscribe(instanceChanges),
+            },
+          );
+          const scope = yield* Scope.make();
+          yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
+          const runtimeServices = yield* Layer.build(
+            ProviderRegistry.layer.pipe(
+              Layer.provide(layerUnusedMutator),
+              Layer.provideMerge(layerInstanceRegistry),
+              Layer.provideMerge(
+                ServerConfig.layerTest(process.cwd(), {
+                  prefix: "t3-provider-registry-cloud-rpc-",
+                }),
+              ),
+              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ).pipe(Scope.provide(scope));
+
+          yield* Effect.gen(function* () {
+            const registry = yield* ProviderRegistry.ProviderRegistry;
+
+            const listed = yield* registry.listCloudEnvironments({ instanceId });
+            assert.strictEqual(listed.environments[0]?.id, "env_cached");
+            assert.strictEqual(refreshedCount, 0);
+            assert.strictEqual(
+              (yield* registry.getProviders)[0]?.cloudEnvironments?.[0]?.id,
+              "env_cached",
+            );
+
+            const refreshed = yield* registry.listCloudEnvironments({ instanceId, refresh: true });
+            assert.strictEqual(refreshed.environments[0]?.id, "env_refreshed");
+            assert.strictEqual(refreshedCount, 1);
+
+            const created = yield* registry.createCloudEnvironment({
+              instanceId,
+              name: TrimmedNonEmptyString.make("New Env"),
+            });
+            assert.strictEqual(created.environment?.id, "env_created");
+            assert.strictEqual(refreshedCount, 2);
+            assert.strictEqual(
+              (yield* registry.getProviders)[0]?.cloudEnvironments?.[0]?.id,
+              "env_created",
+            );
+
+            const missingErr = yield* registry
+              .listCloudEnvironments({ instanceId: missingId })
+              .pipe(Effect.flip);
+            assert.instanceOf(missingErr, ProviderSetupError);
+            assert.strictEqual(missingErr.operation, "cloud-environments-list");
+          }).pipe(Effect.provide(runtimeServices));
+        }),
     );
   });
 

@@ -44,6 +44,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as AcpErrors from "effect-acp/errors";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 
 import {
   makeLazyProviderAdapter,
@@ -51,6 +52,16 @@ import {
 } from "@t3tools/provider-core/server/lazyAdapter";
 import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
+import {
+  makeAntigravityCloudAdapterV2,
+  type AntigravityCloudAdapterEnv,
+} from "../cloud/AntigravityCloudAdapterV2.ts";
+import {
+  createAntigravityCloudEnvironment,
+  listAntigravityCloudEnvironments,
+  makePassiveCloudEnvironmentCache,
+} from "../cloud/CloudEnvironmentDiscovery.ts";
 import {
   antigravityExpandsSkillsConfigHome,
   antigravityModelOptions,
@@ -374,6 +385,7 @@ function refreshFailureDetail(cause: unknown) {
 
 export type AntigravityDriverEnv =
   | AntigravityInstallation.AntigravityInstallation
+  | AntigravityCloudAdapterEnv
   | ProviderHost.ProviderHost
   | ChildProcessSpawner.ChildProcessSpawner
   | Digest.Digest
@@ -500,6 +512,7 @@ export const AntigravityDriver: ProviderDriver<
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
+    const cloudEnvsCache = yield* makePassiveCloudEnvironmentCache();
     // A custom executable path takes precedence over the managed runtime.
     const managedRuntimeState = installation.state.pipe(
       Effect.map((state) => (settings.binaryPath.trim() === "" ? state : undefined)),
@@ -571,6 +584,12 @@ export const AntigravityDriver: ProviderDriver<
       }
       return antigravityManagedMaintenanceCapabilities(state, updateManagedRuntime);
     });
+    const fetchAntigravityCloudEnvironments = listAntigravityCloudEnvironments({
+      userHome,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
     const classifyModels = (draft: ServerProviderDraft) =>
       Effect.all([
         currentCatalog,
@@ -578,37 +597,45 @@ export const AntigravityDriver: ProviderDriver<
         installation.latestVersion,
         updateChecksEnabled,
       ]).pipe(
-        Effect.map(([catalog, state, manifestLatestVersion, checksEnabled]) => {
-          const listed = draft.models.map((model) => model.slug);
-          const snapshot = stampIdentity(
-            // The manifest default can be a runtime 1.3 ID; it marks the listed model it belongs to.
-            ModelCatalog.applyModelCatalog(draft, catalog, {
-              family: (slug) =>
-                listed.includes(slug) ? slug : (legacyAntigravityFamily(listed, slug) ?? slug),
-            }),
-          );
-          // A discarded failed check keeps the ready draft, so keep the observation that produced
-          // it; an accepted missing-runtime result marks the draft not installed.
-          const observation = draft.installed ? activeObservation : undefined;
-          const canInstall =
-            installation.supported &&
-            settings.binaryPath.trim() === "" &&
-            !(observation?.pathCompatible ?? false);
-          return withVersionAdvisory({
-            snapshot: {
-              ...snapshot,
-              setup: {
-                ...snapshot.setup,
-                canAuthenticate: snapshot.setup?.canAuthenticate ?? true,
-                canInstall,
+        Effect.flatMap(([catalog, state, manifestLatestVersion, checksEnabled]) =>
+          Effect.gen(function* () {
+            const listed = draft.models.map((model) => model.slug);
+            const stamped = stampIdentity(
+              // The manifest default can be a runtime 1.3 ID; it marks the listed model it belongs to.
+              ModelCatalog.applyModelCatalog(draft, catalog, {
+                family: (slug) =>
+                  listed.includes(slug) ? slug : (legacyAntigravityFamily(listed, slug) ?? slug),
+              }),
+            );
+            const cloudEnvironments =
+              draft.installed && draft.auth.status !== "unauthenticated"
+                ? yield* cloudEnvsCache.readCached(stamped.auth.email ?? profileDirectory)
+                : yield* cloudEnvsCache.invalidate.pipe(Effect.as(undefined));
+            const snapshot =
+              cloudEnvironments !== undefined ? { ...stamped, cloudEnvironments } : stamped;
+            // A discarded failed check keeps the ready draft, so keep the observation that produced
+            // it; an accepted missing-runtime result marks the draft not installed.
+            const observation = draft.installed ? activeObservation : undefined;
+            const canInstall =
+              installation.supported &&
+              settings.binaryPath.trim() === "" &&
+              !(observation?.pathCompatible ?? false);
+            return withVersionAdvisory({
+              snapshot: {
+                ...snapshot,
+                setup: {
+                  ...snapshot.setup,
+                  canAuthenticate: snapshot.setup?.canAuthenticate ?? true,
+                  canInstall,
+                },
               },
-            },
-            state: checksEnabled ? state : undefined,
-            manifestLatestVersion: checksEnabled ? manifestLatestVersion : null,
-            activeObservation: observation,
-            runManagedUpdate: updateManagedRuntime,
-          });
-        }),
+              state: checksEnabled ? state : undefined,
+              manifestLatestVersion: checksEnabled ? manifestLatestVersion : null,
+              activeObservation: observation,
+              runManagedUpdate: updateManagedRuntime,
+            });
+          }),
+        ),
       );
 
     const loadAcpSupport = Effect.tryPromise({
@@ -982,10 +1009,13 @@ export const AntigravityDriver: ProviderDriver<
       makeRuntime: makeDisposableRuntime,
       // A new sign-in may be another account; drop any in-flight quota read first.
       onAuthenticated: (started, runtime) =>
-        Effect.suspend(() => provider.onSignedIn).pipe(
+        cloudEnvsCache.invalidate.pipe(
+          Effect.andThen(Effect.suspend(() => provider.onSignedIn)),
           Effect.andThen(publishCatalog(started, runtime)),
         ),
-      onSignedOut: Effect.suspend(() => provider.onSignedOut),
+      onSignedOut: cloudEnvsCache.invalidate.pipe(
+        Effect.andThen(Effect.suspend(() => provider.onSignedOut)),
+      ),
       usesBrowser: antigravityAuthUsesBrowser(auth.authMethod),
       codeLogin,
     });
@@ -1198,7 +1228,11 @@ export const AntigravityDriver: ProviderDriver<
         (snapshot) => snapshot.slashCommands?.some((command) => command.name === "goal") === true,
       ),
     );
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const homeDirectory = yield* HostProcess.HomeDirectory;
+    const explicitEnvVarNames = new Set(
+      (environment ?? []).map((entry) => entry.name.toUpperCase()),
+    );
+    const localAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER,
       checksVersionAtHandshake: true,
@@ -1252,6 +1286,16 @@ export const AntigravityDriver: ProviderDriver<
             }),
         });
       }),
+    });
+    const cloudAdapter = yield* makeAntigravityCloudAdapterV2({
+      instanceId,
+      binaryPath: expandHomePath(config.cloudBinaryPath, homeDirectory),
+      environment: processEnvironment,
+      explicitEnvVarNames,
+    });
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localAdapter,
+      cloud: cloudAdapter,
     });
     const textGeneration = yield* makeLazyProviderTextGeneration({
       driver: DRIVER,
@@ -1366,7 +1410,47 @@ export const AntigravityDriver: ProviderDriver<
       orchestrationAdapter,
       textGeneration,
       auth: authFlow.controller,
-      invalidateCaches: installation.invalidateUpdateCheck,
+      cloudEnvironments: {
+        list: ({ refresh = false } = {}) =>
+          provider.snapshot.getSnapshot.pipe(
+            Effect.flatMap((current) => {
+              const authKey =
+                current.installed && current.auth.status !== "unauthenticated"
+                  ? (current.auth.email ?? profileDirectory)
+                  : undefined;
+              return cloudEnvsCache.refresh({
+                authKey,
+                force: refresh,
+                fetch: fetchAntigravityCloudEnvironments,
+              });
+            }),
+          ),
+        create: Effect.fn("AntigravityDriver.cloudEnvironmentsCreate")(function* (request) {
+          const current = yield* provider.snapshot.getSnapshot;
+          const authKey =
+            current.installed && current.auth.status !== "unauthenticated"
+              ? (current.auth.email ?? profileDirectory)
+              : undefined;
+          const created = yield* createAntigravityCloudEnvironment({
+            instanceId,
+            binaryPath: expandHomePath(config.cloudBinaryPath, homeDirectory),
+            environment: processEnvironment,
+            userHome,
+            request,
+          }).pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, path),
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          );
+          if (created.environment) {
+            yield* cloudEnvsCache.recordCreated(authKey, created.environment);
+          }
+          return created;
+        }),
+      },
+      invalidateCaches: installation.invalidateUpdateCheck.pipe(
+        Effect.andThen(cloudEnvsCache.invalidate),
+      ),
       refreshModels,
     } satisfies ProviderInstance;
   }),

@@ -94,6 +94,56 @@ describe("pending context handoff", () => {
       [{ instanceId: to, model: "first" }],
     );
   });
+
+  it("recognizes same-provider Local <-> Cloud and Cloud environment transitions", () => {
+    const sameSelection = { instanceId: from, model: "source" };
+    // Local -> Cloud Default triggers handoff even on the same provider instance.
+    expect(
+      resolvePendingHandoff(projection, sameSelection, [], false, {
+        from: null,
+        to: {},
+      }),
+    ).toEqual({
+      from: [{ instanceId: from, model: "source" }],
+      to: sameSelection,
+      fromCloudExecution: null,
+      toCloudExecution: {},
+    });
+
+    // Cloud Default -> named Cloud environment triggers handoff.
+    expect(
+      resolvePendingHandoff(projection, sameSelection, [], false, {
+        from: {},
+        to: { environmentId: "env_repo_1", label: "t3code" },
+      }),
+    ).toEqual({
+      from: [{ instanceId: from, model: "source" }],
+      to: sameSelection,
+      fromCloudExecution: {},
+      toCloudExecution: { environmentId: "env_repo_1", label: "t3code" },
+    });
+
+    // Cloud -> Local returns to device with handoff.
+    expect(
+      resolvePendingHandoff(projection, sameSelection, [], false, {
+        from: { environmentId: "env_repo_1", label: "t3code" },
+        to: null,
+      }),
+    ).toEqual({
+      from: [{ instanceId: from, model: "source" }],
+      to: sameSelection,
+      fromCloudExecution: { environmentId: "env_repo_1", label: "t3code" },
+      toCloudExecution: null,
+    });
+
+    // Same environment ID stays null (no handoff).
+    expect(
+      resolvePendingHandoff(projection, sameSelection, [], false, {
+        from: { environmentId: "env_repo_1", label: "t3code" },
+        to: { environmentId: "env_repo_1", label: "t3code" },
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("model switch change", () => {

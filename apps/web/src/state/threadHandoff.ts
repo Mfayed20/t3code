@@ -1,3 +1,4 @@
+import { supportsCloudExecution } from "@t3tools/client-runtime/cloud-environments";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { createThreadHandoffEnvironmentAtoms } from "@t3tools/client-runtime/state/peerLinks";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -7,16 +8,21 @@ import { createThreadDialog } from "../components/chat/threadOverlayRetention";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
+import { providersIgnoringCheckedAtAtom } from "./server";
 
 export const threadHandoffEnvironment = createThreadHandoffEnvironmentAtoms(connectionAtomRuntime);
 
-/** Whether `environmentId` offers links and this client may move its threads over one. */
+/** Whether `environmentId` offers links or Cloud providers and this client may move threads. */
 export const canMoveThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make(
     (get) =>
-      offersLinkedEnvironments(
+      get(threadHandoffEnvironment.start.permissionAtom(environmentId)) &&
+      (offersLinkedEnvironments(
         get(environmentPresentations.serverConfigsAtom).get(environmentId),
-      ) && get(threadHandoffEnvironment.start.permissionAtom(environmentId)),
+      ) ||
+        get(providersIgnoringCheckedAtAtom(environmentId)).some(
+          (provider) => provider.enabled && supportsCloudExecution(provider.cloudCapabilities),
+        )),
   ).pipe(Atom.withLabel(`thread-handoff:available:${environmentId}`)),
 );
 

@@ -8449,7 +8449,11 @@
           [
             "term",
             "select",
-            { "cr": "demande de modification", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "demande de modification",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8458,7 +8462,11 @@
           [
             "term",
             "select",
-            { "cr": "demandes de modification", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "demandes de modification",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8717,7 +8725,6 @@
   "a63790d180d14271": "Régénérer le titre",
   "9d28d58651b90271": "Marquer comme non lu",
   "37217296b2d03faf": "Déplacer vers un projet…",
-  "73b1134b02efda15": "Continuer sur une autre machine…",
   "be9c6f9e4e9bd781": "Transformer en projet",
   "662e3aee2fab6995": "Comportement de la clôture automatique",
   "b342eb56e62beedd": "Suivre les paramètres",
@@ -9971,8 +9978,6 @@
   "18d166056c1ab6ff": "Arrêter le partage",
   "7a2d510eac9e4587": "Lien invité expiré",
   "a43197fc01c3931b": "Le fil n’a pas pu être déplacé.",
-  "f8aff030f772cdeb": "Machine sur laquelle continuer",
-  "95aa1ee493ef0d9d": "Interrogation des machines liées…",
   "3142a6397a47397d": "Choisir une machine",
   "bd89fcb9c155edd4": [["machine"], " (pas encore liée)"],
   "abb2b1c0ab8a69cf": [
@@ -9982,7 +9987,6 @@
   ],
   "0f07629ec19e8b16": "Aucun projet n’est disponible sur cette machine.",
   "ecda9fcf706022e0": "Ajouter le projet et déplacer",
-  "f857fb59247dda45": "Déplacer ce fil vers une autre machine ?",
   "1ad453f8658db1fe": "Il se déplace avec sa conversation et son code, modifications non validées comprises. Cette copie passe en lecture seule.",
   "6b2743e5e1d65c18": "Seule une personne autorisée à exécuter des agents sur cette machine peut le déplacer ou refuser.",
   "21d0ab2cb7685f9c": "Pas maintenant",
@@ -10865,13 +10869,8 @@
   "8b89c0dbe806dc05": ["Impossible de déplacer vers ", ["machine"]],
   "54aa046892677e0e": "Réessayer",
   "ad21c43bec138cbf": ["Impossible de déplacer le fil vers ", ["machine"]],
-  "eb1ec0903b8ed338": "Cette machine n’a aucune machine associée.",
-  "36b67972144524cb": "Associez-en une dans les Paramètres",
   "6984eaf8ef935d1e": "Déplacer le fil",
   "66e4b3e778f6dc5b": ["Déplacer vers ", ["machine"]],
-  "5c22704c8f35eb62": "Continuer sur une autre machine",
-  "f174b5d3c91658f9": "Le fil est déplacé avec sa conversation et son code, y compris les commits non poussés et les modifications non commitées. Cette copie passe en lecture seule.",
-  "619892264737e0aa": "Interrogation des machines associées…",
   "560be3ec0622a04c": "en cours",
   "f854bef94bef8739": "en échec",
   "5eec9a47686ed263": "arrêtée",
@@ -13706,7 +13705,17 @@
   "ec4bf0bce12d6b9c": "Association...",
   "3e42814d5a07cf27": "Associer",
   "2fa87a620c5db1e0": "Associer une pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " veut fusionner dans ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " veut fusionner dans ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Impossible d’enregistrer l’accès des mainteneurs",
   "0132728080519974": [
     "Impossible de copier le lien de la ",
@@ -15365,7 +15374,14 @@
   "90084d8fffa782d8": "Associée par vous",
   "d7ed527e069220cf": "Créée depuis ce fil",
   "8f6d43742110dd63": "Associée par l’agent",
-  "a3d03da7c8b9912e": ["associée", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "associée",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Trouvée dans la pile",
   "edd5611a96a67013": "Écartée",
   "3d6039f3e56f6448": "En attente de l’état de l’hôte",
@@ -15398,10 +15414,24 @@
   "5f029a6440de2840": "Éléments associés indisponibles",
   "f4c3f09d10b451b3": "L’environnement du fil n’est pas disponible.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " associée"], "other": [["count"], " associées"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " associée"],
+        "other": [["count"], " associées"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " ouverte"], "other": [["count"], " ouvertes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ouverte"],
+        "other": [["count"], " ouvertes"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Surveillance : l’agent se réveille quand les checks se terminent, que quelqu’un commente ou que la branche entre en conflit",
   "15a560968264b0ed": "Ouvrir",
@@ -16097,7 +16127,16 @@
   "e05df18a60c4310e": "Politique partagée",
   "1a242d5421628927": "Détermine si le travail en arrière-plan peut s’exécuter après le déclenchement d’un intervalle abonné.",
   "77fdf9a4e5c0285d": "Actualiser l’état des branches distantes en arrière-plan.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "seconde", "other": "secondes" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "seconde",
+        "other": "secondes"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalle de santé des fournisseurs",
   "bae66b38e31db722": "Actualise la disponibilité, les versions et l’état d’authentification des fournisseurs. Les mises à jour du catalogue de modèles suivent les vérifications de mise à jour des fournisseurs.",
   "4105164e21ea3baf": "Moniteur d’alimentation de l’hôte",
@@ -23836,8 +23875,21 @@
   "a0a40e4f3b7652dd": ["Entrées du ", ["label"]],
   "6bfbb7478e35f0f6": "dictionnaire",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Impossible d'insérer les instructions de la compétence. Choisissez un fichier de compétence local complet et lisible.",
   "c626556267b04869": "La dictée n’a pas été envoyée. Sécurisez ou retirez les clés du brouillon d’origine, puis renvoyez-le.",
@@ -23861,11 +23913,21 @@
     " dans les réglages de Gestion de versions."
   ],
   "a21254b9f28477f8": ["Compte ", ["label"], " pour ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Par défaut (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Par défaut (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Par défaut",
   "9074ac3bf0bf490a": [
     "Cet identifiant n’est plus connecté, ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " utilise donc le compte par défaut."
   ],
   "4e1b110c75783939": "Supprimer le remplacement",
@@ -23880,5 +23942,273 @@
   "db7510b9fd01d062": "Remplacements",
   "4b0d04596075e4c8": "Chaque dépôt utilise le compte par défaut. Ajoutez un remplacement pour utiliser un autre identifiant pour un propriétaire ou un dépôt.",
   "1c62629150f90c20": "Tous les dépôts de ce propriétaire",
-  "d474542c17ada902": "Ajouter un remplacement"
+  "d474542c17ada902": "Ajouter un remplacement",
+  "e9b0ae6629a0dbfc": "Impossible d'ouvrir le fil dans un nouvel onglet",
+  "1f5e66355016eb4b": "Déplacer vers une autre machine…",
+  "9b311f1eb0d1084f": "Démarrez un nouveau chat pour changer de modèle",
+  "9a83aa5798aeb79e": "Cette session ne prend pas en charge le changement de modèle après son démarrage.",
+  "357b5ac7b6861f0e": "Continuer dans le Cloud ou sur une autre machine…",
+  "cef6d7e09186e51c": "Rapatrier le fil en local…",
+  "3c6a7abbac31e16a": "Déplacer le fil vers le Cloud…",
+  "ee5b6efcf66ff341": "Ouvrir dans le cloud",
+  "948c9e52d99fcded": "Slug du dépôt (owner/repo) utilisé pour l'exécution cloud.",
+  "0a6cae15d31709d6": "Les pièces jointes binaires peuvent ne pas être lisibles dans les sessions Cloud",
+  "abbdc08db81ff479": "Les images ainsi que les fichiers texte ou code sont transmis au Cloud ; les autres fichiers binaires restent en local.",
+  "63ff2573137f35fb": "Les dossiers locaux ne peuvent pas être référencés dans les sessions Cloud",
+  "5944d545b9f6c132": ["Exécution dans le Cloud : ", ["target"]],
+  "432067a560deef77": "Exécution dans le Cloud",
+  "be5d1a77f71f22ab": "Terminal local",
+  "219bae80d1203dab": "Exécuté dans le checkout local sur cette machine, et non dans le bac à sable Cloud distant.",
+  "7e9756c206a36d27": "Local uniquement",
+  "75182c2db9376144": "Synchronisé avec le Cloud",
+  "ae3a17d46ae40f9b": "Déplacer ce fil vers le Cloud ou une autre machine ?",
+  "f82d60f3c482f900": "Checkout local",
+  "d8c4b300d5a5924e": "Affiche les fichiers sur cette machine, et non ceux du bac à sable Cloud distant.",
+  "fb5645ef2edaa371": "Les modifications locales n'ont pas été poussées avant le déplacement vers le Cloud",
+  "d32cf3690e548097": [
+    "Le Cloud a démarré depuis le dépôt distant. Poussez la branche ",
+    ["branch"],
+    " depuis votre checkout local pour que le Cloud voie ces modifications."
+  ],
+  "909244d1ae4143f9": "Le Cloud a démarré depuis le dépôt distant. Poussez votre checkout local pour que le Cloud voie ces modifications.",
+  "391c88b6064f3e45": "Continuer dans le Cloud ou sur une autre machine",
+  "ea01507ef73859f6": ["Basculé en local pour ", ["provider"]],
+  "13936457cf902e93": [
+    "Aucune cible Cloud ou distante n'est encore configurée pour ",
+    ["provider"],
+    "."
+  ],
+  "173e489222c8425f": "Configurer une cible Cloud…",
+  "acceca99e41f920f": [["provider"], " ne prend pas en charge l'exécution Cloud."],
+  "389d0f6155223eac": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["target"],
+          " clone depuis votre dépôt Git distant. Il ne verra ni vos modifications locales non commitées ni ",
+          ["count"],
+          " commit non poussé tant qu'ils ne seront pas poussés."
+        ],
+        "other": [
+          ["target"],
+          " clone depuis votre dépôt Git distant. Il ne verra ni vos modifications locales non commitées ni ",
+          ["count"],
+          " commits non poussés tant qu'ils ne seront pas poussés."
+        ]
+      }
+    ]
+  ],
+  "2555d754b4c26588": [
+    ["target"],
+    " clone depuis votre dépôt Git distant. Il ne verra pas vos modifications locales non commitées sur cette branche non poussée tant qu'elles ne seront pas poussées."
+  ],
+  "bc166a614637013e": [
+    ["target"],
+    " clone depuis votre dépôt Git distant. Il ne verra pas vos modifications locales non commitées tant qu'elles ne seront pas poussées."
+  ],
+  "2f708e25b5c76dff": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["target"],
+          " clone depuis votre dépôt Git distant. Il ne verra pas ",
+          ["count"],
+          " commit non poussé tant qu'il ne sera pas poussé."
+        ],
+        "other": [
+          ["target"],
+          " clone depuis votre dépôt Git distant. Il ne verra pas ",
+          ["count"],
+          " commits non poussés tant qu'ils ne seront pas poussés."
+        ]
+      }
+    ]
+  ],
+  "964ac5ab70cb22dd": [
+    ["target"],
+    " clone depuis votre dépôt Git distant. Il ne verra pas cette branche non poussée tant qu'elle ne sera pas poussée."
+  ],
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " clone depuis votre dépôt Git distant. Il ne verra pas les modifications locales non poussées tant qu'elles ne seront pas poussées."
+  ],
+  "a48907f1af531825": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Modifications locales non commitées et ", ["count"], " commit non poussé"],
+        "other": ["Modifications locales non commitées et ", ["count"], " commits non poussés"]
+      }
+    ]
+  ],
+  "1578a18fff5a88f2": "Modifications locales non commitées sur une branche non poussée",
+  "e9c5a9289c15b8a7": "Modifications locales non commitées",
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commit non poussé"],
+        "other": [["count"], " commits non poussés"]
+      }
+    ]
+  ],
+  "fba2693b6742db03": "Branche non poussée",
+  "8a316635cc9cfe2a": "Modifications locales qui n'ont pas été poussées",
+  "55dc07268ab1425a": ["/", ["command"], " s'exécute uniquement dans les sessions locales"],
+  "a8b55991dfad2f34": "Revenez à une session locale pour utiliser cette commande du fournisseur.",
+  "33f7f3f8649c9453": [["name"], " Cloud"],
+  "48bf962ad83929e2": "Enregistrez l'URL d'un serveur distant pour exécuter des sessions à distance.",
+  "25e1259c80eff54d": "Enregistrez un hôte SSH distant (ssh://user@host/path ou user@host:/path) où cette CLI est installée.",
+  "e28b291c840d103f": "Créez un projet cloud distant pour cet espace de travail ou liez un identifiant de projet existant.",
+  "670079c14f56b5e0": "Indiquez un slug de dépôt (owner/repo) pour l'exécution cloud.",
+  "9d62f5631b3c79fc": "Créez un nouvel environnement cloud dans votre compte ou liez un identifiant existant.",
+  "8b5d67d9d1d99d42": "Synchronisez les environnements depuis votre compte ou liez un identifiant d'environnement existant.",
+  "54e672ad8f6dd692": "URL distante",
+  "a0d446ec2a6e4694": "URL du point de terminaison du serveur distant pour l’exécution cloud.",
+  "d92ea7871de1c94e": "Cible SSH",
+  "74470858036b40ff": "Destination SSH distante (ssh://user@host/path ou user@host:/path).",
+  "d4159bb2f32975bc": "Projet cloud",
+  "d870b64a62b9f59a": "Identifiant de projet cloud facultatif transmis à la CLI du fournisseur.",
+  "8325b5548b46fcee": "ID d'environnement",
+  "87221ca9dff86196": "Identifiant d'environnement cloud facultatif transmis à la CLI du fournisseur.",
+  "dc2a6d999d0f1c18": "Nuage",
+  "2d624edf6528decf": "Correspondant",
+  "92e817a9eee8f0b7": "Environnement par défaut",
+  "091bec66e317cf43": "Gérer les environnements cloud…",
+  "3574da49e662a99d": ["Désépingler ", ["name"], " par défaut pour les nouveaux fils"],
+  "06af9a77adca67d1": ["Épingler ", ["name"], " par défaut pour les nouveaux fils"],
+  "f3b33cd4c81e1d9d": "Ajouter un environnement distant",
+  "7241900fa1ccddb7": "Ajouter un environnement distant…",
+  "641132f859f5b8a4": "Créer un environnement cloud…",
+  "8075900ea7c7ef72": "Déplacer vers une autre machine…",
+  "d1dcc4ab4c729db0": "Gérer les environnements cloud…",
+  "7eeb3a8b0b4d42e5": "Modifications locales poussées",
+  "7458ffd200791bed": "Votre session Cloud verra la branche distante mise à jour.",
+  "c2c9631cc37280ea": "Impossible de pousser les modifications locales",
+  "5b420996e4ccb1de": "Impossible de pousser les modifications Git locales.",
+  "100c7bb9ec03527a": "Impossible de lier l’environnement cloud",
+  "4dda7b5503c9996e": "Échec de l’enregistrement de l’environnement cloud dans les paramètres du fournisseur.",
+  "d6937d73caa530fc": "Les modifications locales n'ont pas été poussées avant de passer sur Cloud",
+  "97650a8f99cbfdf3": "Cloud ne verra pas encore votre travail local non poussé. Poussez maintenant ou revenez en local à tout moment.",
+  "e9341742b524995d": "Push en cours…",
+  "a9125b7a5d809926": "Pousser les modifications locales maintenant",
+  "3b830d78e4764f6f": "Revenir en local",
+  "be2d261f9a31c89a": "Les modifications locales n'ont pas été poussées sur le dépôt distant",
+  "27518869c6801e0f": "Passer sur Cloud démarre depuis le dépôt distant. Poussez avant d'envoyer ou revenez en local.",
+  "a585a4ce7cc26929": "Démarrer un fil Cloud clone depuis le dépôt distant. Poussez avant d'envoyer ou revenez en local.",
+  "3dbe6868d99afe35": "Pousser maintenant",
+  "4b8959d847c70f26": "Ouvrir dans le cloud",
+  "8828dc69dff2abef": "Les modifications locales n'ont pas été poussées avant le déplacement. Cloud démarre depuis le distant tant qu'elles ne le sont pas.",
+  "81dcc2725304c9e7": "Modifications locales poussées. Cette copie est en lecture seule.",
+  "70a07a47c56adf02": ["Branche ", ["branch"], " mise à jour sur le dépôt distant."],
+  "ea2390620b50dd4f": "Dépôt distant mis à jour.",
+  "1ff27a16d711eb6c": "Destination sur laquelle continuer",
+  "198fdd247deda2a9": "Vérification des destinations disponibles…",
+  "19a7412b006f28d6": "Choisir une destination",
+  "1524d3b64152e5a5": ["Modifications Git locales sur ", ["branch"]],
+  "46ba4198a46ca2de": "branche actuelle",
+  "d66f459dd5c3f6f8": "Synchronisation Git locale avant déplacement",
+  "a98a624fab274d17": "Commiter et pousser avant le déplacement",
+  "12efb93ab337e1fd": "Pousser les commits avant le déplacement",
+  "663600b7611161e1": "Déplacez ce fil avec sa conversation et son code vers une machine liée, un environnement Cloud ou vers cet appareil. Cette copie devient en lecture seule.",
+  "58d7c142c06042e9": "Vérification des destinations disponibles…",
+  "90e82a58fff89090": [
+    "Aucune machine liée ni aucun environnement Cloud n'est disponible. Configurez les",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "fournisseurs Cloud"
+    },
+    " ",
+    "ou les",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "machines liées"
+    },
+    " ",
+    "dans les Paramètres."
+  ],
+  "4e805c29213cded4": "Environnements Cloud",
+  "188baccce9b6dca7": "Rend tout le travail local immédiatement visible dans la session Cloud.",
+  "ec2eeea423de094c": "Déplacer sans pousser",
+  "4a159ec389c1d9da": "Vous pourrez toujours pousser plus tard depuis la notification du fil Cloud si vous changez d'avis.",
+  "b2ba9597d2fa9ea4": "Récupérer la branche distante dans un worktree local",
+  "9d05421baf6e6d4b": "Local",
+  "38211ba0d6b2283f": "Pousser les modifications locales avant de passer sur Cloud ?",
+  "47bd7a2be3fb517f": "Si vous envoyez sans pousser, vous pourrez pousser plus tard ou revenir en local depuis l'avis de rédaction.",
+  "6050e5e26113ea2d": "Envoyer sans pousser",
+  "d47d7c44d3ee8b49": "Commiter, pousser et envoyer",
+  "669726c47a3ce08d": "Pousser et envoyer",
+  "79ab156621df4810": ["Ajouter un serveur distant ", ["provider"]],
+  "6946deeb94e7b057": ["Ajouter un hôte SSH ", ["provider"]],
+  "7447f45c57201d01": ["Nouvel environnement ", ["provider"]],
+  "101acdf50f5133a2": "Libellé (ex. Serveur distant)",
+  "837eb9f3656563d4": "Libellé (ex. Hôte de build)",
+  "e10730710c2189ee": "Libellé (par ex. t3code)",
+  "1a50ed9f2783a022": "Enregistrer le serveur distant",
+  "ff023de538f636e8": "Enregistrer l’hôte SSH",
+  "c752a9a86ab09756": "Lier l’environnement",
+  "6bc036c66c8bf17f": "Impossible de synchroniser les environnements cloud pour le moment.",
+  "9918d103261ec21b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environnement cloud synchronisé."],
+        "other": [["count"], " environnements cloud synchronisés."]
+      }
+    ]
+  ],
+  "8c4a057d3e914bbf": "Aucun environnement cloud n’a encore été trouvé sur ce compte.",
+  "436227a45d6a3fea": "Impossible de créer l’environnement cloud.",
+  "207ae91d3062573d": "Terminez la création de cet environnement sur le portail du fournisseur, puis cliquez sur Synchroniser.",
+  "fa91ed181bb03700": ["Ouvrir ", ["provider"]],
+  "8f761dd2e82d6d3d": "Synchronisation…",
+  "1ed38d6ea1a40556": "Synchroniser depuis le compte",
+  "42e1eb02d155dd16": "Nom de l’environnement",
+  "191133a667ec3ca7": "ex. t3code",
+  "bd285e910d8d3f7c": "Limité",
+  "dbb9037afdecdce9": "Pleine largeur",
+  "2858ea716710c592": "Script d’installation (facultatif)",
+  "c075e32cf7e3299a": "pnpm install",
+  "96e9ef97a979f566": "Variables d’environnement (facultatif)",
+  "61a874901c2ffc95": "NODE_ENV=development",
+  "ca7046b63d4404bd": "Création sur le portail requise",
+  "3b87b75d755a6bf9": [
+    "Ouvrez ",
+    ["provider"],
+    " pour créer des environnements, puis cliquez sur Synchroniser depuis le compte ci-dessus ou collez un identifiant existant ci-dessous."
+  ],
+  "fe1356241ebd3c40": "Masquer le lien par ID existant",
+  "b6e9846144b6714b": "Ou lier un ID d’environnement existant",
+  "b3a24e36409a3da0": "Libellé de l'environnement",
+  "e8d51fab360491bd": "Créer l’environnement",
+  "775a1726d1022f4a": "Accès réseau",
+  "f1d516b5f463215a": "Enregistrer le serveur distant",
+  "c28eff95a530e750": "Enregistrer un hôte SSH distant",
+  "9a507f28fef04098": "Lier un environnement existant",
+  "614c393a42a99d4a": "Impossible de synchroniser les environnements cloud.",
+  "497ccdec2f7fa562": "Environnements Cloud",
+  "368eb73a01ecd1b4": "Synchroniser",
+  "5865595bc2c6bce5": "Nouvel environnement",
+  "47b092ed6a1c487b": "Environnement par défaut",
+  "591263cfd6ce5c5b": [
+    "Exécute les sessions dans ",
+    ["provider"],
+    " avec l'environnement par défaut de la CLI du fournisseur."
+  ],
+  "bc8a80b073b7c898": "Synchronisé",
+  "0231a1da26c42e30": ["Supprimer l'environnement cloud ", ["name"]],
+  "795f6b613f378165": "Supprimer",
+  "b9d82a6c40b52613": "Binaire CLI Cloud",
+  "c230bb1f77b40218": "Chemin ou commande facultative utilisée pour lancer des sessions cloud remote-agent (par défaut : agy)."
 }
