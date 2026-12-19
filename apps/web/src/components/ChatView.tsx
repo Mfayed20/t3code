@@ -252,7 +252,9 @@ import {
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { CloudGitSyncDialog } from "./cloud/CloudGitSyncDialog";
 import { useCloudExecution } from "./chat/useCloudExecution";
+import { useCloudGitSync } from "./chat/useCloudGitSync";
 import {
   resolvePinnedCloudDefaultTarget,
   supportsDefaultCloudEnvironment,
@@ -334,7 +336,13 @@ import {
   resolveProviderMentionSkillsForCwd,
   resolveProvidersForCwd,
 } from "@t3tools/client-runtime/providerSkills";
-import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
+import {
+  chatGitRemoteSyncAtom,
+  chatGitStatusAtom,
+  NO_CHAT_GIT_REMOTE_SYNC_ATOM,
+  NO_CHAT_GIT_STATUS_ATOM,
+  vcsEnvironment,
+} from "../state/vcs";
 import {
   type EnvironmentPresentation,
   useEnvironment,
@@ -1713,6 +1721,7 @@ export default function ChatView(props: ChatViewProps) {
     isCloudExecution,
     effectiveRuntimeMode,
     canChangeCloudExecution,
+    activeCloudTargetLabel,
     onCloudExecutionChangeStable,
     onCloudSwitchDispatchedStable,
     onManageCloudEnvironmentsStable,
@@ -2201,6 +2210,18 @@ export default function ChatView(props: ChatViewProps) {
   const filesHead = gitStatusQuery.data?.headSha ?? gitStatusQuery.data?.refName ?? null;
   const filesMutationId =
     filesHead === null ? workspaceMutationId : `${workspaceMutationId ?? ""}:${filesHead}`;
+  const gitRemoteSyncStatus = useAtomValue(
+    gitStatusAtom
+      ? chatGitRemoteSyncAtom(
+          workspaceRevision.pending
+            ? revisionedQuery(gitStatusAtom, undefined, { startedUnder: gitStatusRevision })
+            : revisionedQuery(
+                gitStatusAtom,
+                workspaceMutationId === null ? undefined : gitStatusRevision,
+              ),
+        )
+      : NO_CHAT_GIT_REMOTE_SYNC_ATOM,
+  );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const backgroundThread = use(BackgroundThreadContext);
   const ownerDocument = view.document;
@@ -2388,7 +2409,38 @@ export default function ChatView(props: ChatViewProps) {
     sendInFlightRef,
   });
 
-  const handleCloudExecutionChangeStable = onCloudExecutionChangeStable;
+  const refreshGitStatusStable = useStableCallback(() => {
+    void gitStatusQuery.refresh();
+  });
+  const switchBackToLocalStable = useStableCallback(() => {
+    onCloudExecutionChangeStable(null);
+  });
+  const cloudGitSync = useCloudGitSync({
+    environmentId,
+    routeThreadKey,
+    isServerThread,
+    activeThreadId,
+    activeProjectId: activeProject?.id,
+    serverCloudExecution,
+    activeCloudExecution,
+    activeCloudTargetLabel,
+    gitStatusCwd,
+    gitIsRepo: gitStatusQuery.data?.isRepo === true,
+    gitBranch: gitStatusQuery.data?.refName ?? null,
+    hasWorkingTreeChanges: gitStatusQuery.data?.hasWorkingTreeChanges === true,
+    aheadCount: gitRemoteSyncStatus?.aheadCount ?? 0,
+    hasUpstream: gitRemoteSyncStatus?.hasUpstream ?? true,
+    onRefreshGitStatus: refreshGitStatusStable,
+    onSwitchBackToLocal: switchBackToLocalStable,
+  });
+  const handleCloudExecutionChangeStable = useStableCallback(
+    (nextCloudExecution: ThreadCloudExecution | null) => {
+      if (nextCloudExecution === null) {
+        cloudGitSync.clearSkippedForCurrentThreadStable();
+      }
+      onCloudExecutionChangeStable(nextCloudExecution);
+    },
+  );
   const canInterruptRunningThread =
     canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
   const onInterrupt = async () => {
@@ -3270,6 +3322,7 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
+  const cloudSyncBannerItems = cloudGitSync.cloudSyncBannerItems;
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
     const fallbackSelection = draftFallback?.selection;
@@ -3352,6 +3405,7 @@ export default function ChatView(props: ChatViewProps) {
         ...heldSendItems,
         ...systemComposerBannerItems,
         ...handoffItems,
+        ...cloudSyncBannerItems,
       ];
     }
     return [
@@ -3365,6 +3419,7 @@ export default function ChatView(props: ChatViewProps) {
       ...heldSendItems,
       ...systemComposerBannerItems,
       ...handoffItems,
+      ...cloudSyncBannerItems,
       branchMismatchBannerItem(
         {
           mismatchKey: activeBranchMismatchKey,
@@ -3814,6 +3869,7 @@ export default function ChatView(props: ChatViewProps) {
     cloudExecution: activeCloudExecution,
     pendingCloudExecutionChanged,
     onCloudSwitchDispatched: onCloudSwitchDispatchedStable,
+    confirmCloudGitSync: cloudGitSync.confirmCloudGitSyncStable,
     worktreeRepositories,
     startFromOrigin,
     localCheckoutBranchMismatch,
@@ -5035,6 +5091,24 @@ export default function ChatView(props: ChatViewProps) {
                 />
               </>
             )}
+
+            {gitStatusCwd !== null ? (
+              <CloudGitSyncDialog
+                open={cloudGitSync.cloudGitSyncDialogOpen}
+                onOpenChange={cloudGitSync.onDialogOpenChangeStable}
+                environmentId={environmentId}
+                threadId={activeThreadId ?? undefined}
+                projectId={activeProject?.id}
+                cwd={gitStatusCwd}
+                branch={gitStatusQuery.data?.refName ?? null}
+                hasUncommittedChanges={gitStatusQuery.data?.hasWorkingTreeChanges === true}
+                aheadCount={gitRemoteSyncStatus?.aheadCount ?? 0}
+                hasUpstream={gitRemoteSyncStatus?.hasUpstream ?? true}
+                targetLabel={activeCloudTargetLabel}
+                onPushAndSend={cloudGitSync.onPushAndSendStable}
+                onSendWithoutPush={cloudGitSync.onSendWithoutPushStable}
+              />
+            ) : null}
           </ThreadFindCanvas>
         </div>
 

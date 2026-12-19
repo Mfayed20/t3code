@@ -23823,5 +23823,36 @@
     "."
   ],
   "173e489222c8425f": "Configurar destino na nuvem…",
-  "acceca99e41f920f": [["provider"], " não oferece suporte à execução na nuvem."]
+  "acceca99e41f920f": [["provider"], " não oferece suporte à execução na nuvem."],
+  "46ba4198a46ca2de": "branch atual",
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " clona a partir do seu repositório Git remoto. Ele não verá as alterações locais que ainda não foram enviadas até que sejam enviadas."
+  ],
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " commit não enviado"], "other": [["count"], " commits não enviados"] }
+    ]
+  ],
+  "fba2693b6742db03": "Branch não enviada",
+  "38211ba0d6b2283f": "Fazer push das alterações locais antes de mudar para Cloud?",
+  "47bd7a2be3fb517f": "Se enviar sem fazer push, você pode fazer push depois ou voltar para local pelo aviso do compositor.",
+  "6050e5e26113ea2d": "Enviar sem fazer push",
+  "d47d7c44d3ee8b49": "Commit e push, depois enviar",
+  "669726c47a3ce08d": "Push e enviar",
+  "7eeb3a8b0b4d42e5": "Alterações locais enviadas (push)",
+  "7458ffd200791bed": "Sua sessão Cloud verá o branch remoto atualizado.",
+  "c2c9631cc37280ea": "Não foi possível enviar as alterações locais",
+  "5b420996e4ccb1de": "Não foi possível enviar as alterações locais do Git.",
+  "d6937d73caa530fc": "As alterações locais não foram enviadas antes da troca para Cloud",
+  "97650a8f99cbfdf3": "O Cloud ainda não verá o trabalho local não enviado. Faça push agora ou volte para local a qualquer momento.",
+  "e9341742b524995d": "Enviando…",
+  "a9125b7a5d809926": "Enviar alterações locais agora",
+  "3b830d78e4764f6f": "Voltar para local",
+  "be2d261f9a31c89a": "As alterações locais não foram enviadas para o remoto",
+  "27518869c6801e0f": "A mudança para Cloud começa a partir do repositório remoto. Faça push antes de enviar ou volte para local.",
+  "a585a4ce7cc26929": "Iniciar uma thread na nuvem clona a partir do repositório remoto. Envie antes de mandar ou volte para local.",
+  "3dbe6868d99afe35": "Enviar agora"
 }

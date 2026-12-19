@@ -23814,5 +23814,36 @@
     "."
   ],
   "173e489222c8425f": "Configurar destino en la nube…",
-  "acceca99e41f920f": [["provider"], " no admite la ejecución en la nube."]
+  "acceca99e41f920f": [["provider"], " no admite la ejecución en la nube."],
+  "46ba4198a46ca2de": "rama actual",
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " clona desde tu repositorio Git remoto. No verá los cambios locales que no se hayan enviado hasta que hagas push."
+  ],
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " commit sin enviar"], "other": [["count"], " commits sin enviar"] }
+    ]
+  ],
+  "fba2693b6742db03": "Rama sin enviar",
+  "38211ba0d6b2283f": "¿Hacer push de cambios locales antes de cambiar a Cloud?",
+  "47bd7a2be3fb517f": "Si envías sin hacer push, podrás hacer push después o volver a local desde el aviso del compositor.",
+  "6050e5e26113ea2d": "Enviar sin hacer push",
+  "d47d7c44d3ee8b49": "Commit y push, luego enviar",
+  "669726c47a3ce08d": "Push y enviar",
+  "7eeb3a8b0b4d42e5": "Cambios locales enviados (push)",
+  "7458ffd200791bed": "Tu sesión en Cloud verá la rama remota actualizada.",
+  "c2c9631cc37280ea": "No se pudieron enviar los cambios locales",
+  "5b420996e4ccb1de": "No se pudieron enviar los cambios locales de Git.",
+  "d6937d73caa530fc": "Los cambios locales no se enviaron antes de cambiar a Cloud",
+  "97650a8f99cbfdf3": "Cloud aún no verá tu trabajo local sin enviar. Haz push ahora o vuelve a local en cualquier momento.",
+  "e9341742b524995d": "Enviando…",
+  "a9125b7a5d809926": "Enviar cambios locales ahora",
+  "3b830d78e4764f6f": "Volver a local",
+  "be2d261f9a31c89a": "Los cambios locales no se han enviado al remoto",
+  "27518869c6801e0f": "Cambiar a Cloud parte del repositorio remoto. Haz push antes de enviar o vuelve a local.",
+  "a585a4ce7cc26929": "Iniciar un hilo en Cloud clona desde el repositorio remoto. Haz push antes de enviar o vuelve a local.",
+  "3dbe6868d99afe35": "Enviar ahora"
 }

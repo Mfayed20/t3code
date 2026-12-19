@@ -262,6 +262,7 @@ interface ComposerSendInput {
   readonly cloudExecution: ThreadCloudExecution | null;
   readonly pendingCloudExecutionChanged?: boolean;
   readonly onCloudSwitchDispatched?: (cloudExecution: ThreadCloudExecution | null) => void;
+  readonly confirmCloudGitSync?: () => Promise<boolean>;
   /** Tracked repositories a new worktree takes; undefined leaves the choice to the server. */
   readonly worktreeRepositories: ReadonlyArray<{ readonly path: string }> | undefined;
   readonly startFromOrigin: boolean;
@@ -371,6 +372,7 @@ export function useComposerSend(input: ComposerSendInput) {
     cloudExecution,
     pendingCloudExecutionChanged = false,
     onCloudSwitchDispatched,
+    confirmCloudGitSync,
     worktreeRepositories,
     startFromOrigin,
     localCheckoutBranchMismatch,
@@ -1064,6 +1066,12 @@ export function useComposerSend(input: ComposerSendInput) {
         }),
       );
       return;
+    }
+    if (confirmCloudGitSync) {
+      const confirmed = await confirmCloudGitSync();
+      if (!confirmed || !isCurrentRouteThread()) {
+        return;
+      }
     }
     const threadIdForSend = activeThread.id;
     const sendSnapshot = snapshotComposerSend({

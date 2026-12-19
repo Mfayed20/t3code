@@ -23885,5 +23885,39 @@
     " sind noch keine Cloud- oder Remote-Ziele konfiguriert."
   ],
   "173e489222c8425f": "Cloud-Ziel konfigurieren…",
-  "acceca99e41f920f": [["provider"], " unterstützt keine Cloud-Ausführung."]
+  "acceca99e41f920f": [["provider"], " unterstützt keine Cloud-Ausführung."],
+  "46ba4198a46ca2de": "aktueller Branch",
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " klont aus deinem Remote-Git-Repository. Nicht gepushte lokale Änderungen sind erst nach dem Pushen sichtbar."
+  ],
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nicht gepushter Commit"],
+        "other": [["count"], " nicht gepushte Commits"]
+      }
+    ]
+  ],
+  "fba2693b6742db03": "Nicht gepushter Branch",
+  "38211ba0d6b2283f": "Lokale Änderungen vor dem Wechsel in die Cloud pushen?",
+  "47bd7a2be3fb517f": "Wenn du ohne Push sendest, kannst du später jederzeit über den Hinweis pushen oder zurück zu Lokal wechseln.",
+  "6050e5e26113ea2d": "Ohne Push senden",
+  "d47d7c44d3ee8b49": "Committen & pushen, dann senden",
+  "669726c47a3ce08d": "Pushen & senden",
+  "7eeb3a8b0b4d42e5": "Lokale Änderungen gepusht",
+  "7458ffd200791bed": "Deine Cloud-Sitzung sieht nun den aktualisierten Remote-Branch.",
+  "c2c9631cc37280ea": "Lokale Änderungen konnten nicht gepusht werden",
+  "5b420996e4ccb1de": "Lokale Git-Änderungen konnten nicht gepusht werden.",
+  "d6937d73caa530fc": "Lokale Änderungen wurden vor dem Wechsel zur Cloud nicht gepusht",
+  "97650a8f99cbfdf3": "Die Cloud sieht ungepushte lokale Arbeit noch nicht. Du kannst jederzeit pushen oder zurück zu Lokal wechseln.",
+  "e9341742b524995d": "Wird gepusht…",
+  "a9125b7a5d809926": "Lokale Änderungen jetzt pushen",
+  "3b830d78e4764f6f": "Zurück zu Lokal wechseln",
+  "be2d261f9a31c89a": "Lokale Änderungen wurden nicht an Remote gepusht",
+  "27518869c6801e0f": "Beim Wechsel in die Cloud wird vom Remote-Repository gestartet. Vor dem Senden pushen oder zurück zu Lokal wechseln.",
+  "a585a4ce7cc26929": "Ein neuer Cloud-Thread klont vom Remote-Repository. Vor dem Senden pushen oder zurück zu Lokal wechseln.",
+  "3dbe6868d99afe35": "Jetzt pushen"
 }

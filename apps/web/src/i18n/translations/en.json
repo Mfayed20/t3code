@@ -23502,5 +23502,36 @@
   "ea01507ef73859f6": ["Switched to local for ", ["provider"]],
   "13936457cf902e93": ["No Cloud or remote targets are configured for ", ["provider"], " yet."],
   "173e489222c8425f": "Configure Cloud target…",
-  "acceca99e41f920f": [["provider"], " does not support Cloud execution."]
+  "acceca99e41f920f": [["provider"], " does not support Cloud execution."],
+  "46ba4198a46ca2de": "current branch",
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " clones from your remote Git repository. It will not see local changes that have not been pushed until pushed."
+  ],
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " unpushed commit"], "other": [["count"], " unpushed commits"] }
+    ]
+  ],
+  "fba2693b6742db03": "Unpushed branch",
+  "38211ba0d6b2283f": "Push local changes before switching to Cloud?",
+  "47bd7a2be3fb517f": "If you send without pushing, you can still push later or switch back to local from the composer notice.",
+  "6050e5e26113ea2d": "Send without pushing",
+  "d47d7c44d3ee8b49": "Commit & push, then send",
+  "669726c47a3ce08d": "Push & send",
+  "7eeb3a8b0b4d42e5": "Pushed local changes",
+  "7458ffd200791bed": "Your Cloud session will see the updated remote branch.",
+  "c2c9631cc37280ea": "Could not push local changes",
+  "5b420996e4ccb1de": "Could not push local Git changes.",
+  "d6937d73caa530fc": "Local changes weren't pushed before switching to Cloud",
+  "97650a8f99cbfdf3": "Cloud won't see unpushed local work yet. Push now or switch back to local anytime.",
+  "e9341742b524995d": "Pushing…",
+  "a9125b7a5d809926": "Push local changes now",
+  "3b830d78e4764f6f": "Switch back to local",
+  "be2d261f9a31c89a": "Local changes haven't been pushed to remote",
+  "27518869c6801e0f": "Switching to Cloud starts from the remote repository. Push before sending or switch back to local.",
+  "a585a4ce7cc26929": "Starting a Cloud thread clones from the remote repository. Push before sending or switch back to local.",
+  "3dbe6868d99afe35": "Push now"
 }

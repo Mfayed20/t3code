@@ -23922,5 +23922,36 @@
     "."
   ],
   "173e489222c8425f": "Configurer une cible Cloud…",
-  "acceca99e41f920f": [["provider"], " ne prend pas en charge l'exécution Cloud."]
+  "acceca99e41f920f": [["provider"], " ne prend pas en charge l'exécution Cloud."],
+  "46ba4198a46ca2de": "branche actuelle",
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " clone depuis votre dépôt Git distant. Il ne verra pas les modifications locales non poussées tant qu'elles ne seront pas poussées."
+  ],
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " commit non poussé"], "other": [["count"], " commits non poussés"] }
+    ]
+  ],
+  "fba2693b6742db03": "Branche non poussée",
+  "38211ba0d6b2283f": "Pousser les modifications locales avant de passer sur Cloud ?",
+  "47bd7a2be3fb517f": "Si vous envoyez sans pousser, vous pourrez pousser plus tard ou revenir en local depuis l'avis de rédaction.",
+  "6050e5e26113ea2d": "Envoyer sans pousser",
+  "d47d7c44d3ee8b49": "Commiter, pousser et envoyer",
+  "669726c47a3ce08d": "Pousser et envoyer",
+  "7eeb3a8b0b4d42e5": "Modifications locales poussées",
+  "7458ffd200791bed": "Votre session Cloud verra la branche distante mise à jour.",
+  "c2c9631cc37280ea": "Impossible de pousser les modifications locales",
+  "5b420996e4ccb1de": "Impossible de pousser les modifications Git locales.",
+  "d6937d73caa530fc": "Les modifications locales n'ont pas été poussées avant de passer sur Cloud",
+  "97650a8f99cbfdf3": "Cloud ne verra pas encore votre travail local non poussé. Poussez maintenant ou revenez en local à tout moment.",
+  "e9341742b524995d": "Push en cours…",
+  "a9125b7a5d809926": "Pousser les modifications locales maintenant",
+  "3b830d78e4764f6f": "Revenir en local",
+  "be2d261f9a31c89a": "Les modifications locales n'ont pas été poussées sur le dépôt distant",
+  "27518869c6801e0f": "Passer sur Cloud démarre depuis le dépôt distant. Poussez avant d'envoyer ou revenez en local.",
+  "a585a4ce7cc26929": "Démarrer un fil Cloud clone depuis le dépôt distant. Poussez avant d'envoyer ou revenez en local.",
+  "3dbe6868d99afe35": "Pousser maintenant"
 }

@@ -23639,5 +23639,36 @@
   "ea01507ef73859f6": ["Bytte till lokalt för ", ["provider"]],
   "13936457cf902e93": ["Inga moln- eller fjärrmål har konfigurerats för ", ["provider"], " ännu."],
   "173e489222c8425f": "Konfigurera molnmål…",
-  "acceca99e41f920f": [["provider"], " stöder inte molnkörning."]
+  "acceca99e41f920f": [["provider"], " stöder inte molnkörning."],
+  "46ba4198a46ca2de": "aktuell gren",
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " klonar från ditt fjärr-Git-arkiv. Det ser inte lokala ändringar som inte har pushats förrän de pushas."
+  ],
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " opushad commit"], "other": [["count"], " opushade commits"] }
+    ]
+  ],
+  "fba2693b6742db03": "Opushad gren",
+  "38211ba0d6b2283f": "Pusha lokala ändringar innan bytet till Cloud?",
+  "47bd7a2be3fb517f": "Om du skickar utan att pusha kan du ändå pusha senare eller byta tillbaka till lokalt via notisen.",
+  "6050e5e26113ea2d": "Skicka utan att pusha",
+  "d47d7c44d3ee8b49": "Committa, pusha och skicka",
+  "669726c47a3ce08d": "Pusha och skicka",
+  "7eeb3a8b0b4d42e5": "Lokala ändringar pushade",
+  "7458ffd200791bed": "Din Cloud-session kommer att se den uppdaterade fjärrgrenen.",
+  "c2c9631cc37280ea": "Kunde inte pusha lokala ändringar",
+  "5b420996e4ccb1de": "Kunde inte pusha lokala Git-ändringar.",
+  "d6937d73caa530fc": "Lokala ändringar pushades inte innan bytet till Cloud",
+  "97650a8f99cbfdf3": "Cloud ser inte opushade lokala ändringar än. Pusha nu eller byt tillbaka till lokalt när som helst.",
+  "e9341742b524995d": "Pushar…",
+  "a9125b7a5d809926": "Pusha lokala ändringar nu",
+  "3b830d78e4764f6f": "Byt tillbaka till lokalt",
+  "be2d261f9a31c89a": "Lokala ändringar har inte pushads till remote",
+  "27518869c6801e0f": "Byte till Cloud utgår från fjärrarkivet. Pusha före sändning eller byt tillbaka till lokalt.",
+  "a585a4ce7cc26929": "Att starta en molntråd klonar från fjärrarkivet. Pusha innan du skickar eller byt tillbaka till lokalt.",
+  "3dbe6868d99afe35": "Pusha nu"
 }

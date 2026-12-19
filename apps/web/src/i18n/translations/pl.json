@@ -25517,5 +25517,41 @@
     " nie skonfigurowano jeszcze żadnych celów w chmurze ani zdalnych."
   ],
   "173e489222c8425f": "Skonfiguruj cel w chmurze…",
-  "acceca99e41f920f": [["provider"], " nie obsługuje uruchamiania w chmurze."]
+  "acceca99e41f920f": [["provider"], " nie obsługuje uruchamiania w chmurze."],
+  "46ba4198a46ca2de": "bieżąca gałąź",
+  "4402ba0cff8ffa60": [
+    ["target"],
+    " klonuje ze zdalnego repozytorium Git. Nie zobaczy niewypchniętych lokalnych zmian, dopóki nie zostaną wypchnięte."
+  ],
+  "a8e9a69d5ad965b9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " niewypchnięty commit"],
+        "few": [["count"], " niewypchnięte commity"],
+        "many": [["count"], " niewypchniętych commitów"],
+        "other": [["count"], " niewypchniętych commitów"]
+      }
+    ]
+  ],
+  "fba2693b6742db03": "Niewypchnięta gałąź",
+  "38211ba0d6b2283f": "Wypchnąć lokalne zmiany przed przejściem na Cloud?",
+  "47bd7a2be3fb517f": "Jeśli wyślesz bez wypychania, możesz później wypchnąć lub wrócić do lokalnego z poziomu powiadomienia.",
+  "6050e5e26113ea2d": "Wyślij bez wypychania",
+  "d47d7c44d3ee8b49": "Zatwierdź, wypchnij i wyślij",
+  "669726c47a3ce08d": "Wypchnij i wyślij",
+  "7eeb3a8b0b4d42e5": "Wypchnięto lokalne zmiany",
+  "7458ffd200791bed": "Twoja sesja Cloud zobaczy zaktualizowaną gałąź zdalną.",
+  "c2c9631cc37280ea": "Nie udało się wypchnąć lokalnych zmian",
+  "5b420996e4ccb1de": "Nie udało się wypchnąć lokalnych zmian Git.",
+  "d6937d73caa530fc": "Lokalne zmiany nie zostały wypchnięte przed przejściem na Cloud",
+  "97650a8f99cbfdf3": "Cloud nie zobaczy jeszcze niewypchniętej lokalnej pracy. Wypchnij teraz lub wróć do lokalnego w dowolnym momencie.",
+  "e9341742b524995d": "Wypychanie…",
+  "a9125b7a5d809926": "Wypchnij lokalne zmiany teraz",
+  "3b830d78e4764f6f": "Przełącz z powrotem na lokalny",
+  "be2d261f9a31c89a": "Lokalne zmiany nie zostały wypchnięte na zdalne repozytorium",
+  "27518869c6801e0f": "Przejście do Cloud startuje ze zdalnego repozytorium. Wypchnij przed wysłaniem lub wróć do lokalnego.",
+  "a585a4ce7cc26929": "Rozpoczęcie wątku w chmurze klonuje zdalne repozytorium. Wypchnij przed wysłaniem lub przełącz się z powrotem na tryb lokalny.",
+  "3dbe6868d99afe35": "Wypchnij teraz"
 }
