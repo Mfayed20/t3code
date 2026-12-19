@@ -23794,5 +23794,15 @@
   "091bec66e317cf43": "Administrar entornos en la nube…",
   "8075900ea7c7ef72": "Mover a otra máquina…",
   "d1dcc4ab4c729db0": "Administrar entornos en la nube…",
-  "2d624edf6528decf": "Coincidente"
+  "2d624edf6528decf": "Coincidente",
+  "0a6cae15d31709d6": "Es posible que los archivos binarios adjuntos no se puedan leer en sesiones de Cloud",
+  "abbdc08db81ff479": "Las imágenes y los archivos de texto o código se envían a la nube; otros archivos binarios permanecen en local.",
+  "63ff2573137f35fb": "No se pueden referenciar carpetas locales en sesiones de Cloud",
+  "7e9756c206a36d27": "Solo local",
+  "75182c2db9376144": "Sincronizado con la nube",
+  "9d05421baf6e6d4b": "Local",
+  "55dc07268ab1425a": ["/", ["command"], " solo se ejecuta en sesiones locales"],
+  "a8b55991dfad2f34": "Vuelve a una sesión local para usar este comando del proveedor.",
+  "3574da49e662a99d": ["Desfijar ", ["name"], " como predeterminado para nuevos hilos"],
+  "06af9a77adca67d1": ["Fijar ", ["name"], " como predeterminado para nuevos hilos"]
 }

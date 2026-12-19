@@ -19,6 +19,7 @@ import { type M, mSource, msg } from "gt-react";
 import { refSearchMatches, sanitizeNewRefName } from "@t3tools/shared/git";
 import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import type { PinnedCloudDefault } from "../composerDraftStore";
 import type { MessageResolver } from "../i18n/messages";
 import { deriveCanInterruptRunningThread } from "../session-logic";
 export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@t3tools/shared/git";
@@ -74,6 +75,19 @@ export function orderCloudRunTargetEnvironments(
     }
   }
   return [...matched, ...others];
+}
+
+export function isCloudTargetPinned(
+  pinnedCloudDefault: PinnedCloudDefault | null | undefined,
+  instanceId: ProviderInstanceId,
+  environmentId?: string | null,
+): boolean {
+  if (!pinnedCloudDefault || pinnedCloudDefault.providerInstanceId !== instanceId) {
+    return false;
+  }
+  const pinnedEnvId = pinnedCloudDefault.environmentId?.trim() || null;
+  const targetEnvId = environmentId?.trim() || null;
+  return pinnedEnvId === targetEnvId;
 }
 
 /** "Add to another machine" stays muted until hovered: easy to find, quieter than the machines. */

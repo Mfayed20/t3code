@@ -23623,5 +23623,15 @@
   "091bec66e317cf43": "Hantera molnmiljöer…",
   "8075900ea7c7ef72": "Flytta till en annan maskin…",
   "d1dcc4ab4c729db0": "Hantera molnmiljöer…",
-  "2d624edf6528decf": "Matchad"
+  "2d624edf6528decf": "Matchad",
+  "0a6cae15d31709d6": "Binära bilagor kanske inte kan läsas i molnsessioner",
+  "abbdc08db81ff479": "Bilder samt text- och kodfiler skickas vidare till molnet; övriga binära filer förblir lokala.",
+  "63ff2573137f35fb": "Lokala mappar kan inte refereras i molnsessioner",
+  "7e9756c206a36d27": "Endast lokalt",
+  "75182c2db9376144": "Synkroniserad till molnet",
+  "9d05421baf6e6d4b": "Lokal",
+  "55dc07268ab1425a": ["/", ["command"], " körs bara i lokala sessioner"],
+  "a8b55991dfad2f34": "Byt tillbaka till en lokal session för att använda det här leverantörskommandot.",
+  "3574da49e662a99d": ["Lossa ", ["name"], " som standard för nya trådar"],
+  "06af9a77adca67d1": ["Fäst ", ["name"], " som standard för nya trådar"]
 }

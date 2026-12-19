@@ -23486,5 +23486,15 @@
   "091bec66e317cf43": "Manage cloud environments…",
   "8075900ea7c7ef72": "Move to another machine…",
   "d1dcc4ab4c729db0": "Manage cloud environments…",
-  "2d624edf6528decf": "Matched"
+  "2d624edf6528decf": "Matched",
+  "0a6cae15d31709d6": "Binary attachments may not be readable in Cloud sessions",
+  "abbdc08db81ff479": "Images and text or code files are forwarded to Cloud; other binary files remain local.",
+  "63ff2573137f35fb": "Local folders can't be referenced in Cloud sessions",
+  "7e9756c206a36d27": "Local only",
+  "75182c2db9376144": "Synced to Cloud",
+  "9d05421baf6e6d4b": "Local",
+  "55dc07268ab1425a": ["/", ["command"], " only runs in local sessions"],
+  "a8b55991dfad2f34": "Switch back to a local session to use this provider command.",
+  "3574da49e662a99d": ["Unpin ", ["name"], " as default for new threads"],
+  "06af9a77adca67d1": ["Pin ", ["name"], " as default for new threads"]
 }

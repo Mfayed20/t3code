@@ -515,7 +515,7 @@ const PinnedCloudDefault = Schema.Struct({
   environmentId: Schema.optionalKey(Schema.String),
   label: Schema.optionalKey(Schema.String),
 });
-type PinnedCloudDefault = typeof PinnedCloudDefault.Type;
+export type PinnedCloudDefault = typeof PinnedCloudDefault.Type;
 
 const PersistedComposerDraftStoreState = Schema.Struct({
   draftsByThreadKey: Schema.Record(Schema.String, PersistedComposerThreadDraftState),

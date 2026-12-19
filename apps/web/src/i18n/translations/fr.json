@@ -23902,5 +23902,15 @@
   "091bec66e317cf43": "Gérer les environnements cloud…",
   "8075900ea7c7ef72": "Déplacer vers une autre machine…",
   "d1dcc4ab4c729db0": "Gérer les environnements cloud…",
-  "2d624edf6528decf": "Correspondant"
+  "2d624edf6528decf": "Correspondant",
+  "0a6cae15d31709d6": "Les pièces jointes binaires peuvent ne pas être lisibles dans les sessions Cloud",
+  "abbdc08db81ff479": "Les images ainsi que les fichiers texte ou code sont transmis au Cloud ; les autres fichiers binaires restent en local.",
+  "63ff2573137f35fb": "Les dossiers locaux ne peuvent pas être référencés dans les sessions Cloud",
+  "7e9756c206a36d27": "Local uniquement",
+  "75182c2db9376144": "Synchronisé avec le Cloud",
+  "9d05421baf6e6d4b": "Local",
+  "55dc07268ab1425a": ["/", ["command"], " s'exécute uniquement dans les sessions locales"],
+  "a8b55991dfad2f34": "Revenez à une session locale pour utiliser cette commande du fournisseur.",
+  "3574da49e662a99d": ["Désépingler ", ["name"], " par défaut pour les nouveaux fils"],
+  "06af9a77adca67d1": ["Épingler ", ["name"], " par défaut pour les nouveaux fils"]
 }

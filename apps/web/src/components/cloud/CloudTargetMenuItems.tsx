@@ -5,18 +5,31 @@ import {
 } from "@t3tools/client-runtime/cloud-environments";
 import type { ProviderInstanceId, ThreadCloudExecution } from "@t3tools/contracts";
 import { type M, msg, T, useGT } from "gt-react";
-import { PlusIcon } from "lucide-react";
+import { PinIcon, PinOffIcon, PlusIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
+import { useComposerDraftStore, type PinnedCloudDefault } from "../../composerDraftStore";
+import { cn } from "../../lib/utils";
 import {
   ADD_TO_MACHINE_LABEL_CLASS,
+  isCloudTargetPinned,
   orderCloudRunTargetEnvironments,
   type CloudRunTarget,
   type OrderedCloudRunEnvironment,
 } from "../BranchToolbar.logic";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import {
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+} from "../ui/menu";
 import { SelectGroup, SelectGroupLabel, SelectItem, SelectSeparator } from "../ui/select";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 // Action and cloud values cannot collide with server-minted environment IDs.
 export const CLOUD_DEFAULT_VALUE = "cloud:default";
@@ -66,7 +79,7 @@ interface ResolvedCloudTargetMenuState {
   }>;
 }
 
-function normalizeAdditionalCloudRunTargets(
+export function normalizeAdditionalCloudRunTargets(
   primary: CloudRunTarget | undefined,
   additional: ReadonlyArray<CloudRunTarget> | undefined,
 ): ReadonlyArray<CloudRunTarget> {
@@ -289,16 +302,81 @@ export function resolveCloudTargetSelectionValue(
   return null;
 }
 
+function CloudTargetPinButton({
+  targetLabel,
+  pinned,
+  onToggle,
+}: {
+  readonly targetLabel: string;
+  readonly pinned: boolean;
+  readonly onToggle: () => void;
+}) {
+  const gt = useGT();
+  const action = pinned
+    ? gt`Unpin ${{ name: targetLabel }} as default for new threads`
+    : gt`Pin ${{ name: targetLabel }} as default for new threads`;
+  return (
+    <span
+      className={cn(
+        "group/pin ml-auto flex shrink-0",
+        !pinned &&
+          "opacity-0 pointer-coarse:opacity-100 in-data-highlighted:opacity-100 focus-within:opacity-100",
+      )}
+    >
+      <SharedTooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={action}
+            aria-pressed={pinned}
+            data-cloud-pin-button=""
+            onPointerDown={(event) => event.stopPropagation()}
+            onPointerUp={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseUp={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onToggle();
+            }}
+          >
+            {pinned ? (
+              <>
+                <PinIcon
+                  className="size-3.5 text-primary group-hover/pin:hidden"
+                  aria-hidden="true"
+                />
+                <PinOffIcon className="hidden size-3.5 group-hover/pin:block" aria-hidden="true" />
+              </>
+            ) : (
+              <PinIcon className="size-3.5" aria-hidden="true" />
+            )}
+          </Button>
+        }
+        label={action}
+      />
+    </span>
+  );
+}
+
 function CloudTargetRowContent({
   label,
   matched,
   isDefault,
   secondaryText,
+  pinTargetLabel,
+  pinned,
+  onTogglePin,
 }: {
   readonly label: ReactNode;
   readonly matched?: boolean | undefined;
   readonly isDefault?: boolean | undefined;
   readonly secondaryText?: string | undefined;
+  readonly pinTargetLabel?: string | undefined;
+  readonly pinned?: boolean | undefined;
+  readonly onTogglePin?: (() => void) | undefined;
 }) {
   const gt = useGT();
   return (
@@ -318,46 +396,153 @@ function CloudTargetRowContent({
       {secondaryText ? (
         <span className="truncate font-mono text-2xs text-muted-foreground">{secondaryText}</span>
       ) : null}
+      {pinTargetLabel && onTogglePin ? (
+        <CloudTargetPinButton
+          targetLabel={pinTargetLabel}
+          pinned={pinned === true}
+          onToggle={onTogglePin}
+        />
+      ) : null}
     </span>
   );
 }
 
-function CloudTargetProviderSelectItems({
+function CloudTargetSelectableItem({
+  variant,
+  value,
+  disabled,
+  children,
+}: {
+  readonly variant: "menu" | "select";
+  readonly value: string;
+  readonly disabled: boolean;
+  readonly children: ReactNode;
+}) {
+  return variant === "menu" ? (
+    <MenuRadioItem value={value} disabled={disabled} closeOnClick>
+      {children}
+    </MenuRadioItem>
+  ) : (
+    <SelectItem value={value} disabled={disabled}>
+      {children}
+    </SelectItem>
+  );
+}
+
+function CloudTargetGroup({
+  variant,
+  label,
+  radioValue,
+  onRadioValueChange,
+  hasSelectableItems,
+  selectableItems,
+  footer,
+}: {
+  readonly variant: "menu" | "select";
+  readonly label: string;
+  readonly radioValue?: string | undefined;
+  readonly onRadioValueChange?: ((value: string) => void) | undefined;
+  readonly hasSelectableItems: boolean;
+  readonly selectableItems: ReactNode;
+  readonly footer?: ReactNode;
+}) {
+  if (variant === "menu") {
+    return (
+      <>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>{label}</MenuGroupLabel>
+          {hasSelectableItems ? (
+            <MenuRadioGroup value={radioValue ?? ""} onValueChange={onRadioValueChange}>
+              {selectableItems}
+            </MenuRadioGroup>
+          ) : null}
+          {footer}
+        </MenuGroup>
+      </>
+    );
+  }
+  return (
+    <>
+      <SelectSeparator />
+      <SelectGroup>
+        <SelectGroupLabel>{label}</SelectGroupLabel>
+        {selectableItems}
+        {footer}
+      </SelectGroup>
+    </>
+  );
+}
+
+function CloudTargetProviderItems({
+  variant,
+  target,
   showDefaultEnvironment,
   orderedEnvironments,
   disabled,
   defaultValue,
   envValue,
+  pinnedCloudDefault,
+  onTogglePin,
 }: {
+  readonly variant: "menu" | "select";
+  readonly target: CloudRunTarget;
   readonly showDefaultEnvironment: boolean;
   readonly orderedEnvironments: ReadonlyArray<OrderedCloudRunEnvironment>;
   readonly disabled: boolean;
   readonly defaultValue: string;
   readonly envValue: (environmentId: string) => string;
+  readonly pinnedCloudDefault: PinnedCloudDefault | null;
+  readonly onTogglePin: (
+    instanceId: ProviderInstanceId,
+    env?: { readonly environmentId: string; readonly label: string },
+  ) => void;
 }) {
   return (
     <>
       {showDefaultEnvironment ? (
-        <SelectItem value={defaultValue} disabled={disabled}>
-          <CloudTargetRowContent label={<T>Default environment</T>} />
-        </SelectItem>
+        <CloudTargetSelectableItem variant={variant} value={defaultValue} disabled={disabled}>
+          <CloudTargetRowContent
+            label={<T>Default environment</T>}
+            pinTargetLabel={target.providerLabel}
+            pinned={isCloudTargetPinned(pinnedCloudDefault, target.instanceId)}
+            onTogglePin={() => onTogglePin(target.instanceId)}
+          />
+        </CloudTargetSelectableItem>
       ) : null}
       {orderedEnvironments.map((cloudEnv) => (
-        <SelectItem key={cloudEnv.id} value={envValue(cloudEnv.environmentId)} disabled={disabled}>
+        <CloudTargetSelectableItem
+          key={cloudEnv.id}
+          variant={variant}
+          value={envValue(cloudEnv.environmentId)}
+          disabled={disabled}
+        >
           <CloudTargetRowContent
             label={cloudEnv.label}
             matched={cloudEnv.matched}
             isDefault={cloudEnv.isDefault}
             secondaryText={redactCloudTargetDisplay(cloudEnv.repo ?? cloudEnv.environmentId)}
+            pinTargetLabel={cloudEnv.label}
+            pinned={isCloudTargetPinned(
+              pinnedCloudDefault,
+              target.instanceId,
+              cloudEnv.environmentId,
+            )}
+            onTogglePin={() =>
+              onTogglePin(target.instanceId, {
+                environmentId: cloudEnv.environmentId,
+                label: cloudEnv.label,
+              })
+            }
           />
-        </SelectItem>
+        </CloudTargetSelectableItem>
       ))}
     </>
   );
 }
 
 interface CloudTargetMenuItemsProps {
-  readonly variant: "select";
+  readonly variant: "menu" | "select";
   readonly cloudRunTarget: CloudRunTarget | undefined;
   readonly state: ResolvedCloudTargetMenuState;
   readonly onCloudExecutionChange?:
@@ -370,6 +555,7 @@ interface CloudTargetMenuItemsProps {
 }
 
 export function CloudTargetMenuItems({
+  variant,
   cloudRunTarget,
   state,
   onCloudExecutionChange,
@@ -377,6 +563,45 @@ export function CloudTargetMenuItems({
   onManageCloudEnvironments,
 }: CloudTargetMenuItemsProps) {
   const gt = useGT();
+  const pinnedCloudDefault = useComposerDraftStore((store) => store.pinnedCloudDefault);
+  const setPinnedCloudDefault = useComposerDraftStore((store) => store.setPinnedCloudDefault);
+  const clearPinnedCloudDefault = useComposerDraftStore((store) => store.clearPinnedCloudDefault);
+
+  const toggleCloudDefaultPin = (
+    instanceId: ProviderInstanceId,
+    env?: { readonly environmentId: string; readonly label: string },
+  ) => {
+    if (isCloudTargetPinned(pinnedCloudDefault, instanceId, env?.environmentId)) {
+      clearPinnedCloudDefault();
+      return;
+    }
+    setPinnedCloudDefault({
+      providerInstanceId: instanceId,
+      ...(env ? { environmentId: env.environmentId, label: env.label } : {}),
+    });
+  };
+
+  const primaryRadioValue = state.hasCloudSelection
+    ? state.activeCloudEnvironmentId
+      ? cloudEnvironmentValue(state.activeCloudEnvironmentId)
+      : CLOUD_DEFAULT_VALUE
+    : "";
+
+  const handlePrimaryValueChange = (value: string) => {
+    const resolved = resolveCloudTargetSelectionValue(value, state);
+    if (resolved?.kind === "primary") onCloudExecutionChange?.(resolved.cloudExecution);
+  };
+
+  const handleAdditionalValueChange = (value: string) => {
+    const resolved = resolveCloudTargetSelectionValue(value, state);
+    if (resolved?.kind === "additional") {
+      onSelectCloudProviderTarget?.({
+        providerInstanceId: resolved.providerInstanceId,
+        cloudExecution: resolved.cloudExecution,
+      });
+    }
+  };
+
   const fallbackSecondaryText =
     state.fallbackCloudItem?.environmentId &&
     state.fallbackCloudItem.displayLabel !==
@@ -384,8 +609,9 @@ export function CloudTargetMenuItems({
       ? redactCloudTargetDisplay(state.fallbackCloudItem.environmentId)
       : undefined;
 
-  const fallbackItem = state.fallbackCloudItem ? (
-    <SelectItem
+  const fallbackItemElement = state.fallbackCloudItem ? (
+    <CloudTargetSelectableItem
+      variant={variant}
       value={state.fallbackCloudItem.value}
       disabled={onCloudExecutionChange === undefined}
     >
@@ -393,62 +619,100 @@ export function CloudTargetMenuItems({
         label={state.fallbackCloudItem.displayLabel}
         secondaryText={fallbackSecondaryText}
       />
-    </SelectItem>
+    </CloudTargetSelectableItem>
+  ) : null;
+
+  const manageItem = onManageCloudEnvironments ? (
+    variant === "menu" ? (
+      <MenuItem onClick={onManageCloudEnvironments}>
+        <span className={ADD_TO_MACHINE_LABEL_CLASS}>
+          <PlusIcon aria-hidden="true" className="size-3" />
+          <span className="min-w-0 truncate">
+            <T>Manage cloud environments…</T>
+          </span>
+        </span>
+      </MenuItem>
+    ) : (
+      <SelectItem value={MANAGE_CLOUD_ENVIRONMENTS_VALUE}>
+        <span className={ADD_TO_MACHINE_LABEL_CLASS}>
+          <PlusIcon aria-hidden="true" className="size-3" />
+          <span className="min-w-0 truncate">
+            <T>Manage cloud environments…</T>
+          </span>
+        </span>
+      </SelectItem>
+    )
   ) : null;
 
   return (
     <>
       {cloudRunTarget ? (
-        <>
-          <SelectSeparator />
-          <SelectGroup>
-            <SelectGroupLabel>{cloudRunTarget.providerLabel}</SelectGroupLabel>
-            <CloudTargetProviderSelectItems
-              showDefaultEnvironment={state.showDefaultCloudEnvironment}
-              orderedEnvironments={state.orderedCloudEnvironments}
-              disabled={onCloudExecutionChange === undefined}
-              defaultValue={CLOUD_DEFAULT_VALUE}
-              envValue={cloudEnvironmentValue}
-            />
-            {fallbackItem}
-            {onManageCloudEnvironments ? (
-              <SelectItem value={MANAGE_CLOUD_ENVIRONMENTS_VALUE}>
-                <span className={ADD_TO_MACHINE_LABEL_CLASS}>
-                  <PlusIcon aria-hidden="true" className="size-3" />
-                  <span className="min-w-0 truncate">
-                    <T>Manage cloud environments…</T>
-                  </span>
-                </span>
-              </SelectItem>
-            ) : null}
-          </SelectGroup>
-        </>
-      ) : fallbackItem ? (
-        <>
-          <SelectSeparator />
-          <SelectGroup>
-            <SelectGroupLabel>{gt`Cloud`}</SelectGroupLabel>
-            {fallbackItem}
-          </SelectGroup>
-        </>
+        <CloudTargetGroup
+          variant={variant}
+          label={cloudRunTarget.providerLabel}
+          radioValue={primaryRadioValue}
+          onRadioValueChange={handlePrimaryValueChange}
+          hasSelectableItems={
+            state.showDefaultCloudEnvironment ||
+            state.orderedCloudEnvironments.length > 0 ||
+            state.fallbackCloudItem !== null
+          }
+          selectableItems={
+            <>
+              <CloudTargetProviderItems
+                variant={variant}
+                target={cloudRunTarget}
+                showDefaultEnvironment={state.showDefaultCloudEnvironment}
+                orderedEnvironments={state.orderedCloudEnvironments}
+                disabled={onCloudExecutionChange === undefined}
+                defaultValue={CLOUD_DEFAULT_VALUE}
+                envValue={cloudEnvironmentValue}
+                pinnedCloudDefault={pinnedCloudDefault}
+                onTogglePin={toggleCloudDefaultPin}
+              />
+              {fallbackItemElement}
+            </>
+          }
+          footer={manageItem}
+        />
+      ) : fallbackItemElement ? (
+        <CloudTargetGroup
+          variant={variant}
+          label={gt`Cloud`}
+          radioValue={primaryRadioValue}
+          onRadioValueChange={handlePrimaryValueChange}
+          hasSelectableItems={true}
+          selectableItems={fallbackItemElement}
+        />
       ) : null}
 
       {onSelectCloudProviderTarget
         ? state.additionalTargets.map((entry) => (
             <Fragment key={entry.target.instanceId}>
-              <SelectSeparator />
-              <SelectGroup>
-                <SelectGroupLabel>{entry.target.providerLabel}</SelectGroupLabel>
-                <CloudTargetProviderSelectItems
-                  showDefaultEnvironment={entry.showDefaultEnvironment}
-                  orderedEnvironments={entry.orderedEnvironments}
-                  disabled={false}
-                  defaultValue={additionalCloudDefaultValue(entry.target.instanceId)}
-                  envValue={(envId) =>
-                    additionalCloudEnvironmentValue(entry.target.instanceId, envId)
-                  }
-                />
-              </SelectGroup>
+              <CloudTargetGroup
+                variant={variant}
+                label={entry.target.providerLabel}
+                radioValue=""
+                onRadioValueChange={handleAdditionalValueChange}
+                hasSelectableItems={
+                  entry.showDefaultEnvironment || entry.orderedEnvironments.length > 0
+                }
+                selectableItems={
+                  <CloudTargetProviderItems
+                    variant={variant}
+                    target={entry.target}
+                    showDefaultEnvironment={entry.showDefaultEnvironment}
+                    orderedEnvironments={entry.orderedEnvironments}
+                    disabled={false}
+                    defaultValue={additionalCloudDefaultValue(entry.target.instanceId)}
+                    envValue={(envId) =>
+                      additionalCloudEnvironmentValue(entry.target.instanceId, envId)
+                    }
+                    pinnedCloudDefault={pinnedCloudDefault}
+                    onTogglePin={toggleCloudDefaultPin}
+                  />
+                }
+              />
             </Fragment>
           ))
         : null}

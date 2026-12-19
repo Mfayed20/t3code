@@ -396,7 +396,7 @@ it("keeps Run on interactive for locked server threads with Cloud targets, addit
   await expect.element(selectTrigger).toHaveTextContent("This machine");
 });
 
-it("sorts repo-matched Cloud environments first with a Matched badge", async () => {
+it("sorts repo-matched Cloud environments first with a Matched badge and toggles pinnedCloudDefault without selecting", async () => {
   setup();
   type SelectorProps = Parameters<typeof BranchToolbarEnvironmentSelector>[0];
   type CloudTarget = NonNullable<SelectorProps["cloudRunTarget"]>;
@@ -472,4 +472,24 @@ it("sorts repo-matched Cloud environments first with a Matched badge", async () 
       expect.stringMatching(/^API Workeracme\/api-worker$/),
     ]);
   await expect.element(page.getByText("Matched")).toBeVisible();
+
+  const pinButton = page.getByRole("button", {
+    name: "Pin T3 Code Repo as default for new threads",
+  });
+  await pinButton.click();
+
+  expect(onCloudExecutionChange).not.toHaveBeenCalled();
+  expect(useComposerDraftStore.getState().pinnedCloudDefault).toEqual({
+    providerInstanceId: codexInstanceId,
+    environmentId: "env_match",
+    label: "T3 Code Repo",
+  });
+
+  const unpinButton = page.getByRole("button", {
+    name: "Unpin T3 Code Repo as default for new threads",
+  });
+  await expect.element(unpinButton).toHaveAttribute("aria-pressed", "true");
+  await unpinButton.click();
+
+  expect(useComposerDraftStore.getState().pinnedCloudDefault).toBeNull();
 });
