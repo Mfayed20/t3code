@@ -39,6 +39,10 @@
       "types": "./src/server/cloud/routing.ts",
       "import": "./src/server/cloud/routing.ts"
     },
+    "./server/cloud/session": {
+      "types": "./src/server/cloud/session.ts",
+      "import": "./src/server/cloud/session.ts"
+    },
     "./server/collectStreamText": {
       "types": "./src/server/collectStreamText.ts",
       "import": "./src/server/collectStreamText.ts"
