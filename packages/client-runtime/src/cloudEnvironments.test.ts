@@ -4,6 +4,8 @@ import {
   areCloudExecutionsEqual,
   cloudEnvironmentPlaceholder,
   cloudProviderDisplayName,
+  formatCloudExecutionLabel,
+  matchCloudEnvironmentsToProject,
   mergeProviderCloudEnvironments,
   normalizeCloudExecution,
   readProviderCloudEnvironments,
@@ -135,5 +137,25 @@ describe("cloudEnvironments", () => {
     expect(areCloudExecutionsEqual({ environmentId: "env_1" }, { environmentId: "env_2" })).toBe(
       false,
     );
+  });
+
+  it("matches environments to repository context and formats execution labels", () => {
+    const envs = [
+      { id: "a", repo: "pingdotgg/t3code" },
+      { id: "b", repo: "other/repo" },
+      { id: "c" },
+    ];
+    const result = matchCloudEnvironmentsToProject(envs, {
+      gitRemoteUrl: "git@github.com:pingdotgg/t3code.git",
+    });
+    expect(result.matched.map((e) => e.id)).toEqual(["a"]);
+    expect(result.others.map((e) => e.id)).toEqual(["b", "c"]);
+
+    expect(formatCloudExecutionLabel("Codex Cloud", {})).toBe("Codex Cloud");
+    expect(
+      formatCloudExecutionLabel("Codex Cloud", { environmentId: "env_1", label: "Fallback" }, [
+        { environmentId: "env_1", label: "Configured Name" },
+      ]),
+    ).toBe("Codex Cloud · Configured Name");
   });
 });

@@ -23787,5 +23787,12 @@
   "9bbe311e2f9d2d3a": ["Editar entorno en la nube ", ["name"]],
   "be53fcb88a74fd09": "Editar",
   "0231a1da26c42e30": ["Quitar entorno en la nube ", ["name"]],
-  "795f6b613f378165": "Quitar"
+  "795f6b613f378165": "Quitar",
+  "1f5e66355016eb4b": "Mover a otra máquina…",
+  "dc2a6d999d0f1c18": "Nube",
+  "92e817a9eee8f0b7": "Entorno predeterminado",
+  "091bec66e317cf43": "Administrar entornos en la nube…",
+  "8075900ea7c7ef72": "Mover a otra máquina…",
+  "d1dcc4ab4c729db0": "Administrar entornos en la nube…",
+  "2d624edf6528decf": "Coincidente"
 }

@@ -23895,5 +23895,12 @@
   "9bbe311e2f9d2d3a": ["Modifier l'environnement cloud ", ["name"]],
   "be53fcb88a74fd09": "Modifier",
   "0231a1da26c42e30": ["Supprimer l'environnement cloud ", ["name"]],
-  "795f6b613f378165": "Supprimer"
+  "795f6b613f378165": "Supprimer",
+  "1f5e66355016eb4b": "Déplacer vers une autre machine…",
+  "dc2a6d999d0f1c18": "Nuage",
+  "92e817a9eee8f0b7": "Environnement par défaut",
+  "091bec66e317cf43": "Gérer les environnements cloud…",
+  "8075900ea7c7ef72": "Déplacer vers une autre machine…",
+  "d1dcc4ab4c729db0": "Gérer les environnements cloud…",
+  "2d624edf6528decf": "Correspondant"
 }

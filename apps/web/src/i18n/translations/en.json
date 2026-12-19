@@ -23479,5 +23479,12 @@
   "9bbe311e2f9d2d3a": ["Edit cloud environment ", ["name"]],
   "be53fcb88a74fd09": "Edit",
   "0231a1da26c42e30": ["Remove cloud environment ", ["name"]],
-  "795f6b613f378165": "Remove"
+  "795f6b613f378165": "Remove",
+  "1f5e66355016eb4b": "Move to another machine…",
+  "dc2a6d999d0f1c18": "Cloud",
+  "92e817a9eee8f0b7": "Default environment",
+  "091bec66e317cf43": "Manage cloud environments…",
+  "8075900ea7c7ef72": "Move to another machine…",
+  "d1dcc4ab4c729db0": "Manage cloud environments…",
+  "2d624edf6528decf": "Matched"
 }

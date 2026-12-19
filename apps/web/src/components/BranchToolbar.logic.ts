@@ -1,10 +1,17 @@
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ProviderInstanceId,
+  type ServerProviderCloudCapabilities,
   type VcsRef,
   type ProjectId,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
+import {
+  matchCloudEnvironmentsToProject,
+  type CloudEnvironmentProjectContext,
+  type ResolvedCloudEnvironment,
+} from "@t3tools/client-runtime/cloud-environments";
 import { gitCommandErrorDetail, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
@@ -29,6 +36,44 @@ export interface EnvironmentOption {
   isPrimary: boolean;
   pinned?: boolean;
   machine: EnvironmentMachineKind;
+}
+
+export interface CloudRunTarget {
+  readonly instanceId: ProviderInstanceId;
+  readonly driver: string;
+  readonly providerLabel: string;
+  readonly cloudCapabilities?: ServerProviderCloudCapabilities | undefined;
+  readonly projectContext?: CloudEnvironmentProjectContext | null | undefined;
+  readonly environments: ReadonlyArray<ResolvedCloudEnvironment>;
+}
+
+export interface OrderedCloudRunEnvironment extends ResolvedCloudEnvironment {
+  readonly matched: boolean;
+}
+
+export function orderCloudRunTargetEnvironments(
+  cloudRunTarget: CloudRunTarget,
+): ReadonlyArray<OrderedCloudRunEnvironment> {
+  if (cloudRunTarget.projectContext) {
+    const { matched, others } = matchCloudEnvironmentsToProject(
+      cloudRunTarget.environments,
+      cloudRunTarget.projectContext,
+    );
+    return [
+      ...matched.map((environment) => ({ ...environment, matched: true })),
+      ...others.map((environment) => ({ ...environment, matched: environment.matched === true })),
+    ];
+  }
+  const matched: OrderedCloudRunEnvironment[] = [];
+  const others: OrderedCloudRunEnvironment[] = [];
+  for (const environment of cloudRunTarget.environments) {
+    if (environment.matched === true) {
+      matched.push({ ...environment, matched: true });
+    } else {
+      others.push({ ...environment, matched: false });
+    }
+  }
+  return [...matched, ...others];
 }
 
 /** "Add to another machine" stays muted until hovered: easy to find, quieter than the machines. */
@@ -71,8 +116,9 @@ export function resolveEnvironmentOptionLabel(
 export function shouldShowEnvironmentIndicator(input: {
   activeEnvironment: Pick<EnvironmentOption, "isPrimary"> | null;
   canPickEnvironment: boolean;
+  hasCloudTarget?: boolean;
 }): boolean {
-  if (input.canPickEnvironment) return true;
+  if (input.canPickEnvironment || input.hasCloudTarget) return true;
   return input.activeEnvironment !== null && !input.activeEnvironment.isPrimary;
 }
 

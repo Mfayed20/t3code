@@ -6,7 +6,7 @@ import {
   type ServerProviderCloudEnvironment,
   type ThreadCloudExecution,
 } from "@t3tools/contracts";
-import { redactUrlCredentials } from "@t3tools/shared/cloud";
+import { normalizeGitRepoSlug, redactUrlCredentials } from "@t3tools/shared/cloud";
 
 import { getProviderClient } from "./providerClients.ts";
 
@@ -145,6 +145,135 @@ export function mergeProviderCloudEnvironments(
   }
 
   return merged;
+}
+
+export interface CloudEnvironmentProjectContext {
+  readonly repoSlug?: string | null | undefined;
+  readonly gitRemoteUrl?: string | null | undefined;
+  readonly workspaceRoot?: string | null | undefined;
+  readonly title?: string | null | undefined;
+  readonly repositoryIdentity?:
+    | {
+        readonly owner?: string | null | undefined;
+        readonly name?: string | null | undefined;
+        readonly canonicalKey?: string | null | undefined;
+        readonly displayName?: string | null | undefined;
+        readonly locator?: { readonly remoteUrl?: string | null | undefined } | null | undefined;
+        readonly origin?:
+          | {
+              readonly canonicalKey?: string | null | undefined;
+              readonly remoteUrl?: string | null | undefined;
+              readonly displayName?: string | null | undefined;
+            }
+          | null
+          | undefined;
+      }
+    | null
+    | undefined;
+}
+
+function extractRepoBasename(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  const withoutTrailing = trimmed.replace(/[\\/]+$/, "").replace(/\.git$/i, "");
+  if (!withoutTrailing) return null;
+  const parts = withoutTrailing.split(/[\\/:]/).filter((part) => part.length > 0);
+  const last = parts.at(-1)?.trim().toLowerCase();
+  return last && last.length > 0 ? last : null;
+}
+
+export function matchCloudEnvironmentsToProject<T extends { readonly repo?: string | undefined }>(
+  environments: ReadonlyArray<T>,
+  project: CloudEnvironmentProjectContext | null | undefined,
+): {
+  readonly matched: ReadonlyArray<T>;
+  readonly others: ReadonlyArray<T>;
+} {
+  if (!project || environments.length === 0) {
+    return { matched: [], others: [...environments] };
+  }
+
+  const projectSlugs = new Set<string>();
+  const projectNames = new Set<string>();
+
+  const addSlugCandidate = (candidate: string | null | undefined) => {
+    const slug = normalizeGitRepoSlug(candidate);
+    if (slug !== undefined) {
+      projectSlugs.add(slug);
+      const repoPart = slug.split("/")[1];
+      if (repoPart) projectNames.add(repoPart);
+    }
+  };
+
+  addSlugCandidate(project.repoSlug);
+  addSlugCandidate(project.gitRemoteUrl);
+
+  if (project.repoSlug && !project.repoSlug.includes("/")) {
+    const name = extractRepoBasename(project.repoSlug);
+    if (name) projectNames.add(name);
+  }
+
+  const identity = project.repositoryIdentity;
+  if (identity) {
+    if (identity.owner?.trim() && identity.name?.trim()) {
+      addSlugCandidate(`${identity.owner.trim()}/${identity.name.trim()}`);
+    }
+    if (identity.name?.trim()) projectNames.add(identity.name.trim().toLowerCase());
+    addSlugCandidate(identity.locator?.remoteUrl);
+    addSlugCandidate(identity.origin?.remoteUrl);
+    addSlugCandidate(identity.canonicalKey);
+    addSlugCandidate(identity.origin?.canonicalKey);
+    addSlugCandidate(identity.displayName);
+    addSlugCandidate(identity.origin?.displayName);
+  }
+
+  const workspaceBasename = extractRepoBasename(project.workspaceRoot);
+  if (workspaceBasename) projectNames.add(workspaceBasename);
+
+  if (projectSlugs.size === 0 && projectNames.size === 0) {
+    return { matched: [], others: [...environments] };
+  }
+
+  const matched: T[] = [];
+  const others: T[] = [];
+  for (const environment of environments) {
+    const rawRepo = environment.repo?.trim();
+    if (!rawRepo) {
+      others.push(environment);
+      continue;
+    }
+    const envSlug = normalizeGitRepoSlug(rawRepo);
+    const envName = extractRepoBasename(rawRepo);
+    const isMatch =
+      envSlug !== undefined && projectSlugs.size > 0
+        ? projectSlugs.has(envSlug)
+        : envName !== null && projectNames.has(envName);
+    if (isMatch) {
+      matched.push(environment);
+    } else {
+      others.push(environment);
+    }
+  }
+  return { matched, others };
+}
+
+export function formatCloudExecutionLabel(
+  providerCloudLabel: string,
+  cloudExecution: ThreadCloudExecution,
+  configuredEnvironments?: ReadonlyArray<{
+    readonly environmentId: string;
+    readonly label: string;
+  }>,
+): string {
+  const envId = cloudExecution.environmentId?.trim();
+  if (!envId) return providerCloudLabel;
+  const configuredLabel = configuredEnvironments
+    ?.find((entry) => entry.environmentId === envId)
+    ?.label.trim();
+  const resolvedLabel = redactCloudTargetDisplay(
+    configuredLabel || cloudExecution.label?.trim() || envId,
+  );
+  return `${providerCloudLabel} · ${resolvedLabel}`;
 }
 
 export function normalizeCloudExecution(
