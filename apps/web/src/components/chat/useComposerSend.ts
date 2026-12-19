@@ -35,6 +35,7 @@ import {
   type PreviewAnnotationPayload,
   type ResponseContextRecord,
   type ScopedThreadRef,
+  type ThreadCloudExecution,
   type ThreadContextRecord,
   type ThreadId,
   ProviderInteractionMode,
@@ -258,6 +259,9 @@ interface ComposerSendInput {
   readonly phase: SessionPhase;
   readonly runtimeMode: RuntimeMode;
   readonly sendEnvMode: DraftThreadEnvMode;
+  readonly cloudExecution: ThreadCloudExecution | null;
+  readonly pendingCloudExecutionChanged?: boolean;
+  readonly onCloudSwitchDispatched?: (cloudExecution: ThreadCloudExecution | null) => void;
   /** Tracked repositories a new worktree takes; undefined leaves the choice to the server. */
   readonly worktreeRepositories: ReadonlyArray<{ readonly path: string }> | undefined;
   readonly startFromOrigin: boolean;
@@ -364,6 +368,9 @@ export function useComposerSend(input: ComposerSendInput) {
     phase,
     runtimeMode,
     sendEnvMode,
+    cloudExecution,
+    pendingCloudExecutionChanged = false,
+    onCloudSwitchDispatched,
     worktreeRepositories,
     startFromOrigin,
     localCheckoutBranchMismatch,
@@ -1081,14 +1088,18 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContextsSnapshot,
       messageText: messageTextForSend,
     } = sendSnapshot;
+    const effectiveSendEnvMode = cloudExecution !== null ? "local" : sendEnvMode;
+    const effectiveRuntimeMode = cloudExecution !== null ? "full-access" : runtimeMode;
+    const effectiveBranchForSend = cloudExecution !== null ? null : activeThreadBranch;
+    const effectiveWorktreePathForSend = cloudExecution !== null ? null : activeThread.worktreePath;
     let projectIsGitRepo = knownIsGitRepo;
     if (
       knownIsGitRepo === undefined &&
       readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities
         .worktreeLaunchWithoutBaseRef !== true &&
-      sendEnvMode === "worktree" &&
-      !activeThreadBranch &&
-      !activeThread.worktreePath &&
+      effectiveSendEnvMode === "worktree" &&
+      !effectiveBranchForSend &&
+      !effectiveWorktreePathForSend &&
       !activeProjectIsScratch
     ) {
       // Older environments require a base ref in every worktree launch.
@@ -1131,9 +1142,9 @@ export function useComposerSend(input: ComposerSendInput) {
       sendQueuesBehindSetup,
       isServerThread,
       activeMessageCount,
-      sendEnvMode,
-      worktreePath: activeThread.worktreePath,
-      activeThreadBranch,
+      sendEnvMode: effectiveSendEnvMode,
+      worktreePath: effectiveWorktreePathForSend,
+      activeThreadBranch: effectiveBranchForSend,
       projectIsGitRepo,
       plainProjectBaseBranch,
       isScratchProject: activeProjectIsScratch,
@@ -1610,10 +1621,10 @@ export function useComposerSend(input: ComposerSendInput) {
       const settingsResult = await persistThreadSettingsForNextTurn({
         threadId: threadIdForSend,
         createdAt: messageCreatedAt,
-        ...(localCheckoutBranchMismatch
+        ...(localCheckoutBranchMismatch && cloudExecution === null
           ? { branch: localCheckoutBranchMismatch.currentBranch }
           : {}),
-        runtimeMode,
+        runtimeMode: effectiveRuntimeMode,
         interactionMode: DEFAULT_INTERACTION_MODE,
       });
       if (settingsResult._tag === "Failure") {
@@ -1652,7 +1663,7 @@ export function useComposerSend(input: ComposerSendInput) {
             idleCompaction: "onReturn",
           },
           modelSelection: ctxSelectedModelSelection,
-          runtimeMode,
+          runtimeMode: effectiveRuntimeMode,
           interactionMode: DEFAULT_INTERACTION_MODE,
         },
       });
@@ -1674,10 +1685,11 @@ export function useComposerSend(input: ComposerSendInput) {
                       projectId: activeProject.id,
                       title,
                       modelSelection: threadCreateModelSelection,
-                      runtimeMode,
+                      runtimeMode: effectiveRuntimeMode,
                       interactionMode: DEFAULT_INTERACTION_MODE,
-                      branch: activeThreadBranch,
-                      worktreePath: activeThread.worktreePath,
+                      branch: effectiveBranchForSend,
+                      worktreePath: effectiveWorktreePathForSend,
+                      ...(cloudExecution !== null ? { cloudExecution } : {}),
                       createdAt: activeThread.createdAt,
                       ...(sendGroup ? { group: sendGroup } : {}),
                     },
@@ -1736,9 +1748,10 @@ export function useComposerSend(input: ComposerSendInput) {
           },
           modelSelection: ctxSelectedModelSelection,
           titleSeed: title,
-          runtimeMode,
+          runtimeMode: effectiveRuntimeMode,
           interactionMode: DEFAULT_INTERACTION_MODE,
           dispatchMode: turnDispatchMode,
+          ...(isServerThread && pendingCloudExecutionChanged ? { cloudExecution } : {}),
           ...(freshArm === undefined ? {} : { freshContext: true }),
           ...(bootstrap ? { bootstrap } : {}),
           createdAt: messageCreatedAt,
@@ -1773,6 +1786,10 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        if (isServerThread && pendingCloudExecutionChanged) {
+          useComposerDraftStore.getState().clearComposerCloudExecution(composerDraftTarget);
+          onCloudSwitchDispatched?.(cloudExecution);
+        }
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,
