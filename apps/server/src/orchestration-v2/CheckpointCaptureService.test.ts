@@ -151,6 +151,7 @@ const seedCaptureContext = (input: {
     | "failed";
   readonly nodeCompletedAt?: DateTime.Utc | null;
   readonly readyBaseline?: ReturnType<typeof makeCheckpoint>;
+  readonly cloudExecution?: { readonly environmentId?: string; readonly label?: string };
 }) =>
   Effect.gen(function* () {
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -174,7 +175,10 @@ const seedCaptureContext = (input: {
     const events: Array<OrchestrationV2DomainEvent> = [
       threadCreatedEvent(
         `event:${input.key}:thread`,
-        makeThread(input.threadId, input.now, { projectId }),
+        makeThread(input.threadId, input.now, {
+          projectId,
+          ...(input.cloudExecution === undefined ? {} : { cloudExecution: input.cloudExecution }),
+        }),
       ),
       runEvent(`event:${input.key}:run`, "run.updated", input.run, input.now),
       nodeUpdatedEvent(`event:${input.key}:node`, node, input.now),
@@ -1159,5 +1163,89 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         );
       }),
     ),
+  );
+
+  it.effect("skips local filesystem checkpoint capture for Cloud threads", () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("thread:checkpoint-capture-cloud");
+      const runId = RunId.make("run:checkpoint-capture-cloud");
+      const scopeId = CheckpointScopeId.make("scope:checkpoint-capture-cloud");
+      const rootNodeId = NodeId.make("node:checkpoint-capture-cloud-root");
+      const providerThreadId = ProviderThreadId.make("provider-thread:checkpoint-capture-cloud");
+      const now = yield* DateTime.now;
+      const run = makeRun(threadId, runId, now, {
+        ordinal: 1,
+        providerThreadId,
+        rootNodeId,
+        status: "completed",
+        completedAt: now,
+      });
+
+      yield* seedCaptureContext({
+        key: "cloud-skip",
+        threadId,
+        run,
+        rootNodeId,
+        scopeId,
+        providerThreadId,
+        now,
+        cloudExecution: { environmentId: "env_cloud_1", label: "Cloud Env" },
+      });
+
+      const observed = yield* Ref.make<{
+        baselineForceMissing?: boolean;
+        captureForceMissing?: boolean;
+      }>({});
+      const realEventSink = yield* EventSink.EventSinkV2;
+      const baseline = makeCheckpoint(threadId, scopeId, 0, now, {
+        id: CheckpointId.make("checkpoint:cloud-baseline"),
+        nodeId: rootNodeId,
+        status: "missing",
+      });
+      const captured = makeCheckpoint(threadId, scopeId, 1, now, {
+        id: CheckpointId.make("checkpoint:cloud-turn"),
+        runId,
+        nodeId: rootNodeId,
+        parentCheckpointId: baseline.id,
+        appRunOrdinal: 1,
+        status: "missing",
+      });
+      const layerCapture = Layer.fresh(CheckpointCaptureService.layer).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            decoratedCheckpointServiceLayer({
+              materializeBaselineCheckpoint: (input) =>
+                Ref.update(observed, (prev) => ({
+                  ...prev,
+                  ...(input.forceMissing === undefined
+                    ? {}
+                    : { baselineForceMissing: input.forceMissing }),
+                })).pipe(Effect.as(baseline)),
+              repositoryScopes: () =>
+                Effect.die("repositoryScopes must not be queried for Cloud threads"),
+              capture: (input) =>
+                Ref.update(observed, (prev) => ({
+                  ...prev,
+                  ...(input.forceMissing === undefined
+                    ? {}
+                    : { captureForceMissing: input.forceMissing }),
+                })).pipe(Effect.as(captured)),
+            }),
+            observeEventSink(realEventSink),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const service = yield* CheckpointCaptureService.CheckpointCaptureServiceV2;
+        yield* service.execute({ threadId, runId, scopeId });
+      }).pipe(Effect.provide(layerCapture));
+
+      assert.deepEqual(yield* Ref.get(observed), {
+        baselineForceMissing: true,
+        captureForceMissing: true,
+      });
+    }),
   );
 });

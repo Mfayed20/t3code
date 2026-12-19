@@ -40,6 +40,7 @@ export interface ProviderSwitchServiceV2Shape {
       "thread" | "providerSessions" | "providerThreads"
     >;
     readonly targetModelSelection: ModelSelection;
+    readonly cloudExecutionChanged?: boolean;
   }) => Effect.Effect<ProviderSwitchPlanV2, ProviderSwitchPlanError>;
 }
 
@@ -62,7 +63,7 @@ export const layer: Layer.Layer<
     const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
     return ProviderSwitchServiceV2.of({
       plan: Effect.fn("ProviderSwitchService.plan")(
-        function* ({ projection, targetModelSelection }) {
+        function* ({ projection, targetModelSelection, cloudExecutionChanged }) {
           const current = projection.thread.modelSelection;
           const instanceChanged = current.instanceId !== targetModelSelection.instanceId;
           const getMetadata = (instanceId: typeof current.instanceId) =>
@@ -99,6 +100,7 @@ export const layer: Layer.Layer<
               thread.nativeThreadRef !== null,
           );
           const selectionTransition =
+            cloudExecutionChanged !== true &&
             current.instanceId === targetModelSelection.instanceId &&
             !modelSelectionsEqual(current, targetModelSelection) &&
             Option.isSome(targetAdapter) &&
@@ -111,6 +113,9 @@ export const layer: Layer.Layer<
                     current,
                     target: targetModelSelection,
                     sessionCapabilities: negotiatedCapabilities,
+                    ...(projection.thread.cloudExecution === undefined
+                      ? {}
+                      : { cloudExecution: projection.thread.cloudExecution }),
                   })
               : undefined;
           // A selection change keeps the thread where it is. A shared session's cwd is the
@@ -152,6 +157,7 @@ export const layer: Layer.Layer<
                     available: targetInstance.value.enabled,
                   },
                   ...(selectionTransition === undefined ? {} : { selectionTransition }),
+                  ...(cloudExecutionChanged === undefined ? {} : { cloudExecutionChanged }),
                 });
           if (transition.type === "reject") {
             return yield* new ProviderSwitchPlanError({
@@ -168,7 +174,10 @@ export const layer: Layer.Layer<
                 return session.id === currentSession?.id;
               }
               if (transition.type === "create_with_handoff") {
-                return session.providerInstanceId !== targetModelSelection.instanceId;
+                return (
+                  session.providerInstanceId !== targetModelSelection.instanceId ||
+                  (cloudExecutionChanged === true && session.id === currentSession?.id)
+                );
               }
               return false;
             })

@@ -24,6 +24,8 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   restartContinuationBlocked,
@@ -177,11 +179,114 @@ const cancelledItem = (
 export const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const launches = yield* Effect.serviceOption(DelegateLaunches.DelegateLaunches);
+  const adapterRegistry = yield* Effect.serviceOption(
+    ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+  );
+  const runtimePolicyService = yield* Effect.serviceOption(RuntimePolicy.RuntimePolicyV2);
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
   const outbox = yield* EffectOutbox.EffectOutboxV2;
   type RecoverySession = ProjectionStore.ProjectionRuntimeRecoveryState["providerSessions"][number];
+
+  /**
+   * On server restart, attempt to re-read the remote Cloud session snapshot for an in-flight
+   * Cloud run before cancelling it, so completed remote outputs and URLs are not lost.
+   */
+  const tryRecoverCloudRunSnapshot = Effect.fn(
+    "ProviderRuntimeRecoveryService.tryRecoverCloudRunSnapshot",
+  )(function* (input: {
+    readonly projection: ProjectionStore.ProjectionRuntimeRecoveryState;
+    readonly run: ProjectionStore.ProjectionRuntimeRecoveryState["runs"][number];
+  }) {
+    const cloudExecution = input.projection.thread.cloudExecution;
+    if (
+      cloudExecution === undefined ||
+      Option.isNone(adapterRegistry) ||
+      (input.run.status !== "running" && input.run.status !== "waiting") ||
+      input.run.providerThreadId === null
+    ) {
+      return undefined;
+    }
+    const providerThread = input.projection.providerThreads.find(
+      (candidate) => candidate.id === input.run.providerThreadId,
+    );
+    const nativeThreadId = providerThread?.nativeThreadRef?.nativeId;
+    if (providerThread === undefined || !nativeThreadId) {
+      return undefined;
+    }
+    const adapter = yield* Effect.option(adapterRegistry.value.get(input.run.providerInstanceId));
+    if (Option.isNone(adapter)) {
+      return undefined;
+    }
+    const fallbackPolicy = {
+      cwd: input.projection.thread.worktreePath,
+      runtimeMode: "full-access" as const,
+      interactionMode: input.projection.thread.interactionMode,
+      approvalPolicy: "never" as const,
+      sandboxPolicy: { type: "dangerFullAccess" as const },
+      cloudExecution,
+    };
+    const resolvedPolicy = Option.isSome(runtimePolicyService)
+      ? yield* runtimePolicyService.value
+          .resolve({
+            thread: input.projection.thread,
+            modelSelection: input.run.modelSelection,
+            includeWorkspace: false,
+          })
+          .pipe(Effect.orElseSucceed(() => fallbackPolicy))
+      : fallbackPolicy;
+
+    const snapshot = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const sessionId =
+          providerThread.providerSessionId ??
+          (yield* ids.allocate.providerSession({
+            providerInstanceId: input.run.providerInstanceId,
+            threadId: input.projection.thread.id,
+          }));
+        const session = yield* adapter.value.openSession({
+          threadId: input.projection.thread.id,
+          providerSessionId: sessionId,
+          modelSelection: input.run.modelSelection,
+          runtimePolicy: resolvedPolicy,
+          initialNativeThreadId: nativeThreadId,
+        });
+        return yield* session.readThreadSnapshot({ providerThread });
+      }),
+    ).pipe(
+      Effect.timeoutOption("5 seconds"),
+      Effect.map(Option.getOrUndefined),
+      Effect.catchCause(() => Effect.undefined),
+    );
+    if (snapshot === undefined) {
+      return undefined;
+    }
+
+    const existingAssistants = (yield* projections
+      .getThreadRecords(input.projection.thread.id, ["messages"], {
+        messageRoles: ["assistant"],
+      })
+      .pipe(Effect.orElseSucceed(() => ({ messages: [] })))).messages;
+    const existingIds = new Set(existingAssistants.map((message) => message.id));
+    const existingCompletedCount = existingAssistants.filter(
+      (message) => !message.streaming && message.text.trim().length > 0,
+    ).length;
+    const snapshotAssistants = snapshot.messages.filter(
+      (message) => message.role === "assistant" && message.text.trim().length > 0,
+    );
+    const tailAssistants =
+      snapshotAssistants.length > existingCompletedCount
+        ? snapshotAssistants.slice(existingCompletedCount)
+        : [];
+    const recoveredMessages = tailAssistants.filter((message) => !existingIds.has(message.id));
+
+    return {
+      providerThreadId: providerThread.id,
+      nativeMetadata: snapshot.providerThread.nativeMetadata,
+      recoveredMessages,
+    };
+  });
   /** Shared sessions stop on their first recovered thread; later threads still decide wakes from pre-recovery liveness. */
   const sessionsLiveAtStart = (
     projection: ProjectionStore.ProjectionRuntimeRecoveryState,
@@ -693,7 +798,83 @@ export const make = Effect.gen(function* () {
           },
         });
       }
+      const recoveredCloudRunIds = new Set<string>();
+      const recoveredMetadataByProviderThreadId = new Map<
+        ProviderThreadId,
+        NonNullable<
+          ProjectionStore.ProjectionRuntimeRecoveryState["providerThreads"][number]["nativeMetadata"]
+        >
+      >();
       for (const run of runs) {
+        const cloudSnapshot =
+          trigger === "startup"
+            ? yield* tryRecoverCloudRunSnapshot({ projection, run })
+            : undefined;
+        if (cloudSnapshot?.nativeMetadata != null) {
+          recoveredMetadataByProviderThreadId.set(
+            cloudSnapshot.providerThreadId,
+            cloudSnapshot.nativeMetadata,
+          );
+        }
+        const recoveredMessages = cloudSnapshot?.recoveredMessages ?? [];
+        const recoveredCloudRun = recoveredMessages.length > 0;
+        if (recoveredCloudRun) {
+          recoveredCloudRunIds.add(run.id);
+        }
+        const runTerminalStatus = recoveredCloudRun
+          ? ("completed" as const)
+          : ("cancelled" as const);
+        for (const [index, recovered] of recoveredMessages.entries()) {
+          events.push({
+            id: yield* allocateEventId(),
+            type: "message.updated",
+            threadId: projection.thread.id,
+            runId: run.id,
+            ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: now,
+            payload: {
+              ...recovered,
+              threadId: projection.thread.id,
+              runId: run.id,
+              nodeId: run.rootNodeId,
+              streaming: false,
+              updatedAt: now,
+            },
+          });
+          events.push({
+            id: yield* allocateEventId(),
+            type: "turn-item.updated",
+            threadId: projection.thread.id,
+            runId: run.id,
+            ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: now,
+            payload: {
+              id: ids.derive.runSignalTurnItem({
+                runId: run.id,
+                signal: `cloud-recovery-assistant:${index}`,
+              }),
+              threadId: projection.thread.id,
+              runId: run.id,
+              nodeId: run.rootNodeId,
+              providerThreadId: run.providerThreadId,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 0,
+              status: "completed",
+              title: null,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              type: "assistant_message",
+              messageId: recovered.id,
+              text: recovered.text,
+              streaming: false,
+            },
+          });
+        }
         events.push({
           id: yield* allocateEventId(),
           type: "run.updated",
@@ -701,7 +882,7 @@ export const make = Effect.gen(function* () {
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: now,
-          payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
+          payload: { ...run, status: runTerminalStatus, queuePosition: null, completedAt: now },
         });
         for (const attempt of projection.attempts.filter(
           (candidate) =>
@@ -716,7 +897,7 @@ export const make = Effect.gen(function* () {
             nodeId: attempt.rootNodeId,
             providerInstanceId: run.providerInstanceId,
             occurredAt: now,
-            payload: { ...attempt, status: "cancelled", completedAt: now },
+            payload: { ...attempt, status: runTerminalStatus, completedAt: now },
           });
         }
         for (const node of projection.nodes.filter(
@@ -736,7 +917,7 @@ export const make = Effect.gen(function* () {
             nodeId: node.id,
             providerInstanceId: run.providerInstanceId,
             occurredAt: now,
-            payload: { ...node, status: "cancelled", completedAt: now },
+            payload: { ...node, status: runTerminalStatus, completedAt: now },
           });
         }
         for (const providerTurn of projection.providerTurns.filter(
@@ -755,7 +936,7 @@ export const make = Effect.gen(function* () {
             nodeId: providerTurn.nodeId,
             providerInstanceId: run.providerInstanceId,
             occurredAt: now,
-            payload: { ...providerTurn, status: "cancelled", completedAt: now },
+            payload: { ...providerTurn, status: runTerminalStatus, completedAt: now },
           });
         }
         for (const message of projection.messages.filter(
@@ -795,9 +976,11 @@ export const make = Effect.gen(function* () {
               candidate.status === "waiting"),
         )) {
           // Cut native subagents do not resume; record them for the continuation to restart.
-          if (run.status === "waiting") recordCancelledBackgroundItem(item);
-          else if (item.type === "subagent" && item.origin === "provider_native")
-            recordCancelledBackgroundItem(item);
+          if (!recoveredCloudRun) {
+            if (run.status === "waiting") recordCancelledBackgroundItem(item);
+            else if (item.type === "subagent" && item.origin === "provider_native")
+              recordCancelledBackgroundItem(item);
+          }
           events.push({
             id: yield* allocateEventId(),
             type: "turn-item.updated",
@@ -831,12 +1014,18 @@ export const make = Effect.gen(function* () {
             // EventSink allocates the real position, after the run's existing items.
             ordinal: 0,
             status: "completed",
-            title: trigger === "startup" ? "Server restarted" : "Server shut down",
+            title: recoveredCloudRun
+              ? "Cloud turn recovered"
+              : trigger === "startup"
+                ? "Server restarted"
+                : "Server shut down",
             startedAt: now,
             completedAt: now,
             updatedAt: now,
             type: "system_notice",
-            message: detail,
+            message: recoveredCloudRun
+              ? "Recovered completed output from the remote Cloud session after server restart."
+              : detail,
           },
         });
       }
@@ -937,7 +1126,8 @@ export const make = Effect.gen(function* () {
       for (const providerThread of projection.providerThreads ?? []) {
         const needsIdle = providerThread.status === "active";
         const needsRosterClear = providerThreadHasPendingBackgroundTasks(providerThread);
-        if (!needsIdle && !needsRosterClear) {
+        const recoveredMeta = recoveredMetadataByProviderThreadId.get(providerThread.id);
+        if (!needsIdle && !needsRosterClear && recoveredMeta === undefined) {
           continue;
         }
         if (providerThread.ownerNodeId === null) {
@@ -953,6 +1143,10 @@ export const make = Effect.gen(function* () {
             recordCancelledBackgroundWork(providerThread.id, cancelledRosterTaskWork(task));
           }
         }
+        const mergedMetadata =
+          recoveredMeta === undefined
+            ? providerThread.nativeMetadata
+            : { ...providerThread.nativeMetadata, ...recoveredMeta };
         events.push({
           id: yield* allocateEventId(),
           type: "provider-thread.updated",
@@ -962,6 +1156,7 @@ export const make = Effect.gen(function* () {
           occurredAt: now,
           payload: {
             ...providerThread,
+            ...(mergedMetadata === undefined ? {} : { nativeMetadata: mergedMetadata }),
             status: needsIdle ? "idle" : providerThread.status,
             pendingBackgroundTasks: [],
             updatedAt: now,
@@ -1009,10 +1204,24 @@ export const make = Effect.gen(function* () {
           },
         });
       }
+      const projectionForContinuation =
+        recoveredCloudRunIds.size === 0
+          ? projection
+          : {
+              ...projection,
+              runs: projection.runs.map((run) =>
+                recoveredCloudRunIds.has(run.id)
+                  ? { ...run, status: "completed" as const, completedAt: now }
+                  : run,
+              ),
+            };
       const continuationRun =
         continueAfterRestart && trigger === "startup"
           ? restartContinuationRun(
-              { ...projection, providerSessions: sessionsLiveAtStart(projection, stoppedThisPass) },
+              {
+                ...projectionForContinuation,
+                providerSessions: sessionsLiveAtStart(projection, stoppedThisPass),
+              },
               now,
             )
           : undefined;

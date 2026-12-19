@@ -3677,17 +3677,22 @@ export const layerWithOptions = (
           sessionOpen.withLock(
             input.providerSessionId,
             Effect.gen(function* () {
+              const isCloudSession = input.runtimePolicy.cloudExecution !== undefined;
               const cwd = input.runtimePolicy.cwd;
+              let effectiveRuntimePolicy = input.runtimePolicy;
               if (cwd !== null) {
                 const workspaceIsDirectory = yield* fileSystem.stat(cwd).pipe(
                   Effect.map((stat) => stat.type === "Directory"),
                   Effect.catch((error) => Effect.succeed(error.reason._tag !== "NotFound")),
                 );
                 if (!workspaceIsDirectory) {
-                  return yield* new ProviderWorkspaceMissingError({
-                    threadId: input.threadId,
-                    cwd,
-                  });
+                  if (!isCloudSession) {
+                    return yield* new ProviderWorkspaceMissingError({
+                      threadId: input.threadId,
+                      cwd,
+                    });
+                  }
+                  effectiveRuntimePolicy = { ...input.runtimePolicy, cwd: null };
                 }
               }
               const key = sessionKey(input.providerSessionId);
@@ -3729,10 +3734,9 @@ export const layerWithOptions = (
 
               const adapter = yield* lookupAdapter(target);
               yield* checkDriver(target, adapter.driver);
-              const prepared = yield* prepareMcpSession(
-                input.threadId,
-                input.modelSelection.instanceId,
-              );
+              const prepared: PreparedMcpCredential = isCloudSession
+                ? { mcpCredentialId: undefined, issued: false }
+                : yield* prepareMcpSession(input.threadId, input.modelSelection.instanceId);
               const mcpCredentialId = prepared.mcpCredentialId;
               let reservationDropped = mcpCredentialId === undefined;
               const dropReservation = Effect.sync(() => {
@@ -3742,8 +3746,8 @@ export const layerWithOptions = (
                 }
               });
               const sessionScope = yield* Scope.fork(sessionScopes);
-              // Keep port discovery scanning while any provider session is open, including ACP/Muse.
-              if (Option.isSome(portDiscovery)) {
+              // Keep port discovery scanning while any local provider session is open, including ACP/Muse.
+              if (!isCloudSession && Option.isSome(portDiscovery)) {
                 const releaseAgent = portDiscovery.value.trackAgent();
                 yield* Scope.addFinalizer(sessionScope, Effect.sync(releaseAgent));
               }
@@ -3773,7 +3777,7 @@ export const layerWithOptions = (
                     threadId: input.threadId,
                     providerSessionId: input.providerSessionId,
                     modelSelection: input.modelSelection,
-                    runtimePolicy: input.runtimePolicy,
+                    runtimePolicy: effectiveRuntimePolicy,
                     promptSuggestions: promptSuggestionsEnabled,
                     backgroundCompaction: backgroundCompactionEnabled,
                     ...(input.resumeFromSession === undefined

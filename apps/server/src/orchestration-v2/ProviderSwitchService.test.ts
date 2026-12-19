@@ -199,3 +199,60 @@ it.effect(
       ),
     ),
 );
+
+it.effect("forwards thread cloudExecution when planning a model change", () => {
+  let seenCloudExecution: unknown;
+  const thread = projection();
+  return Effect.gen(function* () {
+    const service = yield* ProviderSwitch.ProviderSwitchServiceV2;
+    const result = yield* service
+      .plan({
+        projection: {
+          ...thread,
+          thread: {
+            ...thread.thread,
+            cloudExecution: { environmentId: "env_t3code", label: "t3code" },
+          },
+        },
+        targetModelSelection: {
+          instanceId: currentInstanceId,
+          model: "gpt-5.2-codex",
+        },
+      })
+      .pipe(Effect.flip);
+    assert.instanceOf(result, ProviderSwitch.ProviderSwitchPlanError);
+    assert.deepEqual(seenCloudExecution, { environmentId: "env_t3code", label: "t3code" });
+  }).pipe(
+    Effect.provide(
+      layerTest({ [currentInstanceId]: { continuationKey: "codex:account:primary" } }, (input) => {
+        seenCloudExecution = input.cloudExecution;
+        return Effect.succeed({ type: "reject", reason: "Cloud locks model" });
+      }),
+    ),
+  );
+});
+
+it.effect(
+  "plans create_with_handoff and releases current session when cloudExecutionChanged is true",
+  () => {
+    const thread = projection();
+    return Effect.gen(function* () {
+      const service = yield* ProviderSwitch.ProviderSwitchServiceV2;
+      const plan = yield* service.plan({
+        projection: thread,
+        targetModelSelection: {
+          instanceId: currentInstanceId,
+          model: "gpt-6.3-astra",
+        },
+        cloudExecutionChanged: true,
+      });
+      assert.equal(plan.transition.type, "create_with_handoff");
+      assert.equal(plan.instanceChanged, false);
+      assert.deepEqual(plan.releaseProviderSessionIds, [thread.providerSessions[0]!.id]);
+    }).pipe(
+      Effect.provide(
+        layerTest({ [currentInstanceId]: { continuationKey: "codex:account:primary" } }),
+      ),
+    );
+  },
+);

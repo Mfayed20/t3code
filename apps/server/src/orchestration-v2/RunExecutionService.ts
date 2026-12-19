@@ -1215,8 +1215,13 @@ export const layer: Layer.Layer<
     const captureRunBaseline = Effect.fn("RunExecutionService.captureBaseline")(function* (
       input: RunBaselineInput,
     ) {
-      // Side chats share the parent's worktree; a snapshot would capture the parent's edits.
-      if (input.appThread.lineage.sideChat === true) return;
+      // Side chats share the parent's worktree; Cloud sessions run remotely.
+      if (
+        input.appThread.lineage.sideChat === true ||
+        input.appThread.cloudExecution !== undefined
+      ) {
+        return;
+      }
       yield* checkpointService
         .captureBaseline({
           scope: input.checkpointScope,
@@ -1289,7 +1294,12 @@ export const layer: Layer.Layer<
                   .responseStreamingMode,
             ),
           );
-          yield* input.baseline ?? captureRunBaseline(input);
+          if (
+            input.session.providerSession.capabilities.checkpointing.appCanCheckpointFilesystem !==
+            false
+          ) {
+            yield* input.baseline ?? captureRunBaseline(input);
+          }
           if (
             input.shouldStartProviderTurn !== undefined &&
             !(yield* input.shouldStartProviderTurn())

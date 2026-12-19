@@ -365,3 +365,22 @@ it.layer(
     }),
   );
 });
+
+it.layer(layerWithPolicy())("RuntimePolicyV2 cloud execution", (it) => {
+  it.effect("forces full-access and propagates cloudExecution metadata", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const resolved = yield* policy.resolve({
+        thread: {
+          ...makeThread({ now, worktreePath: null, runtimeMode: "approval-required" }),
+          cloudExecution: { environmentId: "env_t3code", label: "t3code" },
+        },
+        modelSelection: { instanceId: antigravityInstanceId, model: "gemini-4-carbon" },
+      });
+
+      assert.equal(resolved.runtimeMode, "full-access");
+      assert.deepEqual(resolved.cloudExecution, { environmentId: "env_t3code", label: "t3code" });
+    }),
+  );
+});
