@@ -1,10 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   ChatAttachmentId,
+  EnvironmentId,
   GitRefName,
   ProviderDriverKind,
   ProviderInstanceId,
 } from "@t3tools/contracts";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as AdapterContract from "@t3tools/provider-testing/adapterContract";
 import * as Deferred from "effect/Deferred";
@@ -24,15 +26,20 @@ import {
   makeFakeSpawner,
 } from "../../../testkit/CloudTestKit.ts";
 import { makeCodexCloudAdapterV2, sanitizeCodexCloudEnv } from "./CodexCloudAdapterV2.ts";
-import { classifyCodexCloudFailure } from "./codexCloudJsonl.ts";
+import { classifyCodexCloudFailure, CODEX_CLOUD_MCP_BEARER_ENV_VAR } from "./codexCloudJsonl.ts";
 
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 const INSTANCE_ID = ProviderInstanceId.make("codex_test");
 
 describe("CodexCloudAdapterV2", () => {
-  it("strips ambient OPENAI_API_KEY unless explicitly configured and classifies errors", () => {
-    const cleaned = sanitizeCodexCloudEnv({ PATH: "/usr/bin", OPENAI_API_KEY: "sk-ambient" });
+  it("strips ambient OPENAI_API_KEY and T3_MCP_BEARER_TOKEN unless explicitly configured and classifies errors", () => {
+    const cleaned = sanitizeCodexCloudEnv({
+      PATH: "/usr/bin",
+      OPENAI_API_KEY: "sk-ambient",
+      [CODEX_CLOUD_MCP_BEARER_ENV_VAR]: "stale-token",
+    });
     assert.isUndefined(cleaned.OPENAI_API_KEY);
+    assert.isUndefined(cleaned[CODEX_CLOUD_MCP_BEARER_ENV_VAR]);
     assert.strictEqual(cleaned.PATH, "/usr/bin");
 
     const preserved = sanitizeCodexCloudEnv(
@@ -45,6 +52,97 @@ describe("CodexCloudAdapterV2", () => {
     assert.strictEqual(classifyCodexCloudFailure("Not logged in").class, "permission_error");
     assert.strictEqual(classifyCodexCloudFailure("Stream disconnected").class, "transport_error");
   });
+
+  it.effect(
+    "injects remote HTTPS MCP config via -c flags and child env without leaking bearer token in argv",
+    () => {
+      const secretToken = "codex-cloud-secret-bearer-token-123";
+      const { calls, spawner } = makeFakeSpawner(() =>
+        Effect.succeed({
+          stdout: [
+            JSON.stringify({ type: "thread.started", thread_id: "codex-mcp-1" }),
+            JSON.stringify({
+              type: "item.completed",
+              item: { id: "m1", type: "agent_message", text: "Done" },
+            }),
+            JSON.stringify({ type: "turn.completed" }),
+          ].join("\n"),
+          exitCode: 0,
+        }),
+      );
+      const layer = Layer.mergeAll(
+        cloudTestAllocatorLayer,
+        McpProviderSessions.layer,
+        Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Layer.succeed(ProviderHost.ProviderHost, makeCloudTestHost()),
+      );
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+          yield* mcpSessions.set({
+            environmentId: EnvironmentId.make("env-1"),
+            threadId: CLOUD_TEST_THREAD_ID,
+            providerSessionId: "mcp-cred-1",
+            providerInstanceId: INSTANCE_ID,
+            endpoint: "http://127.0.0.1:3773/mcp",
+            remoteEndpoint: "https://t3-box.example.com/mcp",
+            authorizationHeader: `Bearer ${secretToken}`,
+            browserToolsAvailable: false,
+          });
+          const adapter = yield* makeCodexCloudAdapterV2({
+            instanceId: INSTANCE_ID,
+            binaryPath: "/usr/local/bin/codex",
+            environment: { PATH: "/usr/bin" },
+          });
+          const session = yield* adapter.openSession({
+            threadId: CLOUD_TEST_THREAD_ID,
+            providerSessionId: CLOUD_TEST_SESSION_ID,
+            modelSelection: { instanceId: INSTANCE_ID, model: "gpt-5" },
+            runtimePolicy: {
+              cwd: null,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cloudExecution: {},
+            },
+          });
+          assert.strictEqual(session.idleTimeoutMs, 10_000);
+          const providerThread = yield* session.ensureThread({
+            threadId: CLOUD_TEST_THREAD_ID,
+            modelSelection: { instanceId: INSTANCE_ID, model: "gpt-5" },
+            runtimePolicy: {
+              cwd: null,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cloudExecution: {},
+            },
+          });
+          const fiber = yield* Effect.forkChild(collectEventsUntilTerminal(session.events));
+          yield* session.startTurn(
+            makeCloudTurnInput({
+              instanceId: INSTANCE_ID,
+              model: "gpt-5",
+              providerThread,
+              prompt: "Spawn a child task",
+              cloudExecution: {},
+            }),
+          );
+          yield* Fiber.join(fiber);
+
+          assert.strictEqual(calls.length, 1);
+          const call = calls[0]!;
+          assert.include(call.args, 'mcp_servers.t3-code.url="https://t3-box.example.com/mcp"');
+          assert.include(
+            call.args,
+            `mcp_servers.t3-code.bearer_token_env_var="${CODEX_CLOUD_MCP_BEARER_ENV_VAR}"`,
+          );
+          assert.include(call.args, "mcp_servers.t3-code.required=false");
+          assert.strictEqual(call.env[CODEX_CLOUD_MCP_BEARER_ENV_VAR], secretToken);
+          assert.isFalse(call.args.some((arg) => arg.includes(secretToken)));
+        }),
+      ).pipe(Effect.provide(layer));
+    },
+  );
 
   it.effect(
     "streams JSONL items, binds cloud metadata/usage/PR URL, resumes without --model/--cloud-env, and blocks model switches on resume",

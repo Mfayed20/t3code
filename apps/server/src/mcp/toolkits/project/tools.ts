@@ -25,6 +25,7 @@ import {
   SourceControlCloneRepositoryResult,
   OrchestratorMcpThreadImportInput,
   OrchestratorMcpThreadImportResult,
+  ThreadCloudExecution,
 } from "@t3tools/contracts";
 import * as FileSystem from "effect/FileSystem";
 import * as DocumentText from "../../../provider/DocumentText.ts";
@@ -182,6 +183,11 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
       ThreadLaunchWorkspaceStrategy.annotate({
         description:
           "'worktree': new checkout from `baseRef` (omit for project default branch). Honor a requested base. Otherwise, independent work uses `remote/branch` (e.g. `origin/main`) with `startFromOrigin: true`; with no remote, local default. Unpublished or stacked work: local base, `startFromOrigin: false`. 'existing_worktree': bind `worktreePath`. 'root': project checkout, the default, not your worktree. Uncommitted edits are not copied.",
+      }),
+    ),
+    cloudExecution: Schema.optional(
+      ThreadCloudExecution.annotate({
+        description: "Run in Cloud; {} uses provider default env. Needs full-access.",
       }),
     ),
     message: Schema.optional(

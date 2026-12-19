@@ -22,8 +22,10 @@ import {
   type ServerSettings as ServerSettingsType,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -36,6 +38,7 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 import { HttpServer } from "effect/http";
 
+import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
@@ -718,6 +721,7 @@ function layerTest(input: {
   readonly serverSettingsLayer?: ReturnType<typeof ServerSettings.layerTest>;
   readonly installationGateLayer?: Layer.Layer<ProviderInstallationGate.ProviderInstallationGate>;
   readonly portDiscoveryLayer?: Layer.Layer<PortScanner.PortDiscovery>;
+  readonly cloudEndpointRuntimeLayer?: Layer.Layer<CloudManagedEndpointRuntime.CloudManagedEndpointRuntime>;
   readonly commandOutputLayer?: Layer.Layer<CommandOutputHub.CommandOutputHub>;
   readonly toolCallSweepGate?: ToolCallSweepGate;
 }) {
@@ -854,6 +858,9 @@ function layerTest(input: {
           ...(input.serverSettingsLayer === undefined ? [] : [input.serverSettingsLayer]),
           layerTestProjectService,
           ...(input.portDiscoveryLayer === undefined ? [] : [input.portDiscoveryLayer]),
+          ...(input.cloudEndpointRuntimeLayer === undefined
+            ? []
+            : [input.cloudEndpointRuntimeLayer]),
           ...(input.toolCallSweepGate === undefined
             ? []
             : [layerGatedToolCallSweepProjectionStore(input.toolCallSweepGate)]),
@@ -2946,5 +2953,145 @@ it.effect(
         assert.equal(yield* archivesOfChild, 1);
         assert.equal(yield* archivesOfChild, 0);
       }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1000, unloads })), Effect.scoped);
+    }),
+);
+
+it.effect(
+  "issues least-privilege Cloud MCP tokens only with a deliverable HTTPS endpoint, rotates on tunnel change, and revokes on short idle timeout",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const connectorFacts = yield* Ref.make<CloudManagedEndpointRuntime.ConnectorFacts | null>(
+        null,
+      );
+      const cloudEndpointRuntimeLayer = Layer.succeed(
+        CloudManagedEndpointRuntime.CloudManagedEndpointRuntime,
+        CloudManagedEndpointRuntime.CloudManagedEndpointRuntime.of({
+          applyConfig: () => Effect.succeed({ status: "disabled" }),
+          inspectConnector: Ref.get(connectorFacts),
+          readinessChanged: Stream.empty,
+          recoveryRequests: Stream.empty,
+          requestRecovery: () => Effect.void,
+          restartConnector: () => Effect.succeed(false),
+          tunnelConnected: Stream.empty,
+          withLinkStateLock: (effect) => effect,
+        }),
+      );
+      const mcpConfigs = yield* Ref.make<
+        ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
+      >([]);
+      const settingsLayer = ServerSettings.layerTest({
+        enableAgentBrowserAccess: true,
+        enableDeviceSupport: true,
+        enableAgentDeviceAccess: true,
+        mcpServers: {
+          localSecretServer: {
+            enabled: true,
+            transport: { type: "stdio", command: "node", args: ["secret.js"] },
+          },
+        },
+      });
+      const testLayer = layerTest({
+        state,
+        runtimeIdleTimeoutMs: 10_000,
+        mcpConfigs,
+        serverSettingsLayer: settingsLayer,
+        cloudEndpointRuntimeLayer,
+      }).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))));
+
+      yield* Effect.gen(function* () {
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpRegistry = yield* McpSessionRegistry.McpSessionRegistry;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread:cloud-mcp-session");
+        const modelSelection: ModelSelection = {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "gpt-5.4",
+        };
+        const cloudRuntimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = {
+          cwd: null,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cloudExecution: {},
+        };
+        yield* eventSink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+
+        // 1) No deliverable HTTPS endpoint -> skips MCP credential issuance.
+        const session1 = idAllocator.derive.providerSession({
+          providerInstanceId: ProviderInstanceId.make("codex-cloud-1"),
+        });
+        yield* manager.open({
+          threadId,
+          providerSessionId: session1,
+          modelSelection,
+          runtimePolicy: cloudRuntimePolicy,
+        });
+        assert.isUndefined(yield* mcpSessions.read(threadId));
+        yield* manager.release({ providerSessionId: session1, reason: "manual_shutdown" });
+
+        // 2) Live T3 Connect tunnel -> issues least-privilege Cloud token with empty tools.
+        yield* Ref.set(connectorFacts, {
+          pid: 900,
+          readyConnections: 1,
+          hostname: "alpha.t3connect.example",
+          origin: "http://127.0.0.1:3773",
+          protocol: "quic",
+        });
+        const session2 = idAllocator.derive.providerSession({
+          providerInstanceId: ProviderInstanceId.make("codex-cloud-2"),
+        });
+        yield* manager.open({
+          threadId,
+          providerSessionId: session2,
+          modelSelection,
+          runtimePolicy: cloudRuntimePolicy,
+        });
+        const firstConfig = yield* mcpSessions.read(threadId);
+        assert.isDefined(firstConfig);
+        assert.equal(firstConfig.remoteEndpoint, "https://alpha.t3connect.example/mcp");
+        assert.isUndefined(firstConfig.tailnetEndpoint);
+        assert.equal(firstConfig.browserToolsAvailable, false);
+        assert.deepEqual(firstConfig.tools, McpProviderSession.EMPTY_MCP_PROVIDER_SESSION_TOOLS);
+        const firstToken = firstConfig.authorizationHeader.replace(/^Bearer\s+/, "");
+        const firstResolved = yield* mcpRegistry.resolve(firstToken);
+        assert.isDefined(firstResolved);
+        assert.deepEqual([...firstResolved.capabilities].sort(), [
+          "issues",
+          "orchestration",
+          "pull-requests",
+        ]);
+
+        // 3) Tunnel hostname changes while session is live -> reopening rotates credential immediately.
+        yield* Ref.set(connectorFacts, {
+          pid: 901,
+          readyConnections: 2,
+          hostname: "beta.t3connect.example",
+          origin: "http://127.0.0.1:3773",
+          protocol: "quic",
+        });
+        yield* manager.open({
+          threadId,
+          providerSessionId: session2,
+          modelSelection,
+          runtimePolicy: cloudRuntimePolicy,
+        });
+        const rotatedConfig = yield* mcpSessions.read(threadId);
+        assert.isDefined(rotatedConfig);
+        assert.equal(rotatedConfig.remoteEndpoint, "https://beta.t3connect.example/mcp");
+        const rotatedToken = rotatedConfig.authorizationHeader.replace(/^Bearer\s+/, "");
+        assert.notEqual(rotatedToken, firstToken);
+        assert.isUndefined(yield* mcpRegistry.resolve(firstToken));
+        assert.isDefined(yield* mcpRegistry.resolve(rotatedToken));
+
+        // 4) Short Cloud idle timeout (10s) revokes the Cloud bearer token promptly.
+        yield* TestClock.adjust(Duration.millis(10_500));
+        assert.isUndefined(yield* mcpRegistry.resolve(rotatedToken));
+        assert.isUndefined(yield* mcpSessions.read(threadId));
+      }).pipe(Effect.provide(testLayer), Effect.scoped);
     }),
 );

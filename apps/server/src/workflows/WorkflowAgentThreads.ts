@@ -242,9 +242,18 @@ const make = Effect.gen(function* () {
           title: input.title,
           titleRenamed: true,
           modelSelection,
-          runtimeMode: input.launch?.runtimeMode ?? defaults.defaultRuntimeMode,
+          runtimeMode:
+            input.launch?.cloudExecution !== undefined
+              ? "full-access"
+              : (input.launch?.runtimeMode ?? defaults.defaultRuntimeMode),
           interactionMode: input.launch?.interactionMode ?? "default",
-          workspaceStrategy: input.launch?.workspace ?? { type: "root" },
+          workspaceStrategy:
+            input.launch?.cloudExecution !== undefined
+              ? { type: "root" }
+              : (input.launch?.workspace ?? { type: "root" }),
+          ...(input.launch?.cloudExecution === undefined
+            ? {}
+            : { cloudExecution: input.launch.cloudExecution }),
           initialMessage: { messageId, text: input.prompt, attachments: [], ...outputSchema },
           createdBy: "system",
           creationSource: "server",

@@ -1,11 +1,19 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { GitRefName, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  GitRefName,
+  ProviderDriverKind,
+  ProviderInstanceId,
+} from "@t3tools/contracts";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as AdapterContract from "@t3tools/provider-testing/adapterContract";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -65,6 +73,171 @@ describe("ClaudeCloudAdapterV2", () => {
       "validation_error",
     );
   });
+
+  it.effect(
+    "writes ephemeral 0600 --mcp-config JSON without leaking bearer token in argv and unlinks it after each turn",
+    () => {
+      const secretToken = "claude-cloud-secret-bearer-token-456";
+      const observedPaths: Array<string> = [];
+      const observedContents: Array<{ readonly mode: number; readonly body: string }> = [];
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+          yield* mcpSessions.set({
+            environmentId: EnvironmentId.make("env-1"),
+            threadId: CLOUD_TEST_THREAD_ID,
+            providerSessionId: "mcp-cred-claude",
+            providerInstanceId: INSTANCE_ID,
+            endpoint: "http://127.0.0.1:3773/mcp",
+            remoteEndpoint: "https://t3-claude.example.com/mcp",
+            authorizationHeader: `Bearer ${secretToken}`,
+            browserToolsAvailable: false,
+          });
+
+          const inspectMcpArg = (args: ReadonlyArray<string>) =>
+            Effect.gen(function* () {
+              assert.isFalse(args.some((arg) => arg.includes(secretToken)));
+              const idx = args.indexOf("--mcp-config");
+              assert.isAtLeast(idx, 0);
+              const filePath = args[idx + 1]!;
+              observedPaths.push(filePath);
+              const stat = yield* fs.stat(filePath);
+              const body = yield* fs.readFileString(filePath);
+              observedContents.push({ mode: stat.mode & 0o777, body });
+            }).pipe(Effect.orDie);
+
+          const ptyLayer = Layer.succeed(
+            PtyAdapter.PtyAdapter,
+            PtyAdapter.PtyAdapter.of({
+              spawn: (input) =>
+                inspectMcpArg(input.args ?? []).pipe(
+                  Effect.as({
+                    pid: 602,
+                    write: () => {},
+                    resize: () => {},
+                    kill: () => {},
+                    onData: (cb: (data: string) => void) => {
+                      queueMicrotask(() => {
+                        cb("Session ID: session_claude_mcp_1\r\n");
+                      });
+                      return () => {};
+                    },
+                    onExit: () => () => {},
+                  }),
+                ),
+            }),
+          );
+          const { spawner } = makeFakeSpawner((call) => {
+            if (call.args.includes("stream-json")) {
+              return Effect.succeed({
+                stdout: `${JSON.stringify({
+                  type: "control_response",
+                  response: { request_id: "t1", messages: [{ role: "assistant", content: "Hi" }] },
+                })}\n`,
+                exitCode: 0,
+              });
+            }
+            return inspectMcpArg(call.args).pipe(
+              Effect.as({
+                stdout: JSON.stringify({
+                  ok: true,
+                  session_id: "session_claude_mcp_1",
+                  result: "Follow-up ok",
+                }),
+                exitCode: 0,
+              }),
+            );
+          });
+
+          const adapter = yield* makeClaudeCloudAdapterV2({
+            instanceId: INSTANCE_ID,
+            binaryPath: "/usr/local/bin/claude",
+            environment: { PATH: "/usr/bin" },
+          }).pipe(
+            Effect.provide(ptyLayer),
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          );
+          const session = yield* adapter.openSession({
+            threadId: CLOUD_TEST_THREAD_ID,
+            providerSessionId: CLOUD_TEST_SESSION_ID,
+            modelSelection: { instanceId: INSTANCE_ID, model: "default" },
+            runtimePolicy: {
+              cwd: null,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cloudExecution: {},
+            },
+          });
+          assert.strictEqual(session.idleTimeoutMs, 10_000);
+          const pt = yield* session.ensureThread({
+            threadId: CLOUD_TEST_THREAD_ID,
+            modelSelection: { instanceId: INSTANCE_ID, model: "default" },
+            runtimePolicy: {
+              cwd: null,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cloudExecution: {},
+            },
+          });
+
+          const f1 = yield* Effect.forkChild(collectEventsUntilTerminal(session.events));
+          yield* session.startTurn(
+            makeCloudTurnInput({
+              instanceId: INSTANCE_ID,
+              model: "default",
+              providerThread: pt,
+              prompt: "Turn 1",
+              cloudExecution: {},
+            }),
+          );
+          yield* Fiber.join(f1);
+
+          const f2 = yield* Effect.forkChild(collectEventsUntilTerminal(session.events));
+          yield* session.startTurn(
+            makeCloudTurnInput({
+              instanceId: INSTANCE_ID,
+              model: "default",
+              providerThread: {
+                ...pt,
+                nativeThreadRef: {
+                  driver: CLAUDE_DRIVER,
+                  nativeId: "session_claude_mcp_1",
+                  strength: "strong",
+                },
+              },
+              prompt: "Turn 2",
+              ordinal: 2,
+              cloudExecution: {},
+            }),
+          );
+          yield* Fiber.join(f2);
+
+          assert.strictEqual(observedPaths.length, 2);
+          for (const observed of observedContents) {
+            assert.strictEqual(observed.mode, 0o600);
+            assert.deepStrictEqual(JSON.parse(observed.body), {
+              mcpServers: {
+                "t3-code": {
+                  type: "http",
+                  url: "https://t3-claude.example.com/mcp",
+                  headers: { Authorization: `Bearer ${secretToken}` },
+                },
+              },
+            });
+          }
+          for (const filePath of observedPaths) {
+            assert.isFalse(yield* fs.exists(filePath));
+          }
+        }),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(cloudTestAllocatorLayer, McpProviderSessions.layer, NodeServices.layer),
+        ),
+      );
+    },
+  );
 
   it.effect(
     "launches via PTY, runs follow-up JSON with usage/PR URL, reads snapshots, and blocks model changes",

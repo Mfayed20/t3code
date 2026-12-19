@@ -23,6 +23,7 @@ import {
   buildCodexCloudArgs,
   buildCodexCloudSessionUrl,
   classifyCodexCloudFailure,
+  CODEX_CLOUD_MCP_BEARER_ENV_VAR,
   extractPrUrlFromText,
   parseCodexCloudJsonlLine,
   projectCodexCloudItem,
@@ -66,7 +67,11 @@ export function sanitizeCodexCloudEnv(
   const next: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) continue;
-    if (key.toUpperCase() === "OPENAI_API_KEY" && !explicitVarNames.has("OPENAI_API_KEY")) {
+    const upper = key.toUpperCase();
+    if (
+      (upper === "OPENAI_API_KEY" || upper === CODEX_CLOUD_MCP_BEARER_ENV_VAR) &&
+      !explicitVarNames.has(upper)
+    ) {
       continue;
     }
     next[key] = value;
@@ -172,6 +177,17 @@ export const makeCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.make")(fun
           ? `[Target git branch: ${cloudBranch}]\n\n${ctx.turnInput.message.text}`
           : ctx.turnInput.message.text;
 
+      const mcpSession = yield* ctx.readMcpSession();
+      const mcpRemoteEndpoint = mcpSession?.remoteEndpoint?.trim();
+      const mcpBearerToken =
+        mcpRemoteEndpoint && mcpSession
+          ? mcpSession.authorizationHeader.replace(/^Bearer\s+/i, "").trim()
+          : "";
+      const hasRemoteMcp = Boolean(mcpRemoteEndpoint && mcpBearerToken);
+      const turnEnv: NodeJS.ProcessEnv = hasRemoteMcp
+        ? { ...codexEnv, [CODEX_CLOUD_MCP_BEARER_ENV_VAR]: mcpBearerToken }
+        : codexEnv;
+
       const args = buildCodexCloudArgs({
         cloudThreadId,
         prompt,
@@ -179,6 +195,7 @@ export const makeCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.make")(fun
         cloudEnvironment: ctx.turnInput.runtimePolicy.cloudExecution?.environmentId ?? "",
         reasoningEffort,
         serviceTier,
+        ...(hasRemoteMcp ? { mcpRemoteEndpoint } : {}),
         imagePaths,
       });
 
@@ -219,7 +236,7 @@ export const makeCodexCloudAdapterV2 = Effect.fn("CodexCloudAdapterV2.make")(fun
         command,
         args,
         ...(ctx.turnInput.runtimePolicy.cwd ? { cwd: ctx.turnInput.runtimePolicy.cwd } : {}),
-        env: codexEnv,
+        env: turnEnv,
         provider: CODEX_DRIVER,
         operation: cloudThreadId === null ? "codex-cloud-exec" : "codex-cloud-resume",
         // Invoked per JSONL stdout line inside streamCloudCommandLines; runTurn owns the span.

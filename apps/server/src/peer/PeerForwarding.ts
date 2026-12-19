@@ -152,6 +152,7 @@ const make = Effect.gen(function* () {
   const assertWithinLinkAccess = Effect.fn("PeerForwarding.assertWithinLinkAccess")(function* (
     environmentId: EnvironmentId,
     requested: unknown,
+    cloud = false,
   ) {
     if (!isRuntimeMode(requested)) return;
     const link = yield* links.get(environmentId).pipe(Effect.mapError(linkStorageFailure));
@@ -161,7 +162,9 @@ const make = Effect.gen(function* () {
     if (access === "read-only" || runtimeModeRank(requested) <= runtimeModeRank(access)) return;
     return yield* new OrchestratorMcpFailure({
       code: "runtime_mode_escalation_denied",
-      message: `Linked environment "${label}" was linked with ${access} access, so work there cannot run in ${requested}. Omit runtimeMode to run it at a mode up to ${access}, or link it again with broader access.`,
+      message: cloud
+        ? `Linked environment "${label}" was linked with ${access} access, so Cloud work there cannot run in full-access. Omit cloudExecution to run locally up to ${access}, or link it again with full-access.`
+        : `Linked environment "${label}" was linked with ${access} access, so work there cannot run in ${requested}. Omit runtimeMode to run it at a mode up to ${access}, or link it again with broader access.`,
     });
   });
 
@@ -180,7 +183,11 @@ const make = Effect.gen(function* () {
       params,
     ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
     const { environmentId: _target, ...args } = encoded;
-    yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
+    yield* assertWithinLinkAccess(
+      environmentId,
+      args.cloudExecution !== undefined ? "full-access" : args.runtimeMode,
+      args.cloudExecution !== undefined,
+    );
     // A pending upload lives here, so it cannot go with the call.
     if (Array.isArray(args.attachments) && args.attachments.length > 0) {
       return yield* new OrchestratorMcpFailure({

@@ -14,6 +14,8 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type { CloudCliError } from "./cli.ts";
 import * as IdAllocator from "../IdAllocator.ts";
+import * as McpProviderSessions from "../McpProviderSessions.ts";
+import type { McpProviderSessionConfig } from "../mcpSession.ts";
 import * as PA from "../ProviderAdapter.ts";
 import {
   turnScopedSelectionTransition,
@@ -119,6 +121,7 @@ export interface CloudTurnContext {
   readonly updateContextUsage: (u: C.ThreadTokenUsageSnapshot) => Effect.Effect<void>;
   readonly failTurn: (f: C.OrchestrationV2ProviderFailure) => Effect.Effect<void>;
   readonly isInterrupted: () => boolean;
+  readonly readMcpSession: () => Effect.Effect<McpProviderSessionConfig | undefined>;
 }
 export interface MakeCloudSessionAdapterOptions<R = never> {
   readonly instanceId: C.ProviderInstanceId;
@@ -137,6 +140,9 @@ export interface MakeCloudSessionAdapterOptions<R = never> {
   ) => Effect.Effect<PA.ProviderAdapterThreadSnapshot, CloudAdapterSessionError, R>;
   readonly runTurn: (ctx: CloudTurnContext) => Effect.Effect<void, CloudAdapterSessionError, R>;
 }
+
+// Cloud sessions hold no warm subprocesses between turns; short idle timeout revokes Cloud MCP tokens promptly.
+const CLOUD_SESSION_IDLE_TIMEOUT_MS = 10_000;
 
 const makeTurn = (
   ti: PA.ProviderAdapterTurnInput,
@@ -173,6 +179,7 @@ export const makeCloudSessionAdapterV2 = Effect.fn("CloudSessionAdapterV2.make")
 ): Effect.fn.Return<PA.ProviderAdapter["Service"], never, R> {
   const services = yield* Effect.context<R>();
   const alloc = yield* Effect.serviceOption(IdAllocator.IdAllocatorV2);
+  const mcpSessions = yield* Effect.serviceOption(McpProviderSessions.McpProviderSessions);
   const derive = Option.isSome(alloc) ? alloc.value.derive : IdAllocator.derive;
   const { driver, instanceId } = options;
   const protoErr = (detail: string, reason?: "previous_turn_active") =>
@@ -529,6 +536,8 @@ export const makeCloudSessionAdapterV2 = Effect.fn("CloudSessionAdapterV2.make")
             turn.failure = f;
           }),
         isInterrupted: () => turn.interrupted,
+        readMcpSession: () =>
+          Option.isSome(mcpSessions) ? mcpSessions.value.read(ti.threadId) : Effect.undefined,
       };
 
       turn.fiber = yield* options.runTurn(ctx).pipe(
@@ -554,6 +563,7 @@ export const makeCloudSessionAdapterV2 = Effect.fn("CloudSessionAdapterV2.make")
         return session;
       },
       canResumeAfterRestart: true,
+      idleTimeoutMs: CLOUD_SESSION_IDLE_TIMEOUT_MS,
       events: Stream.fromQueue(events),
       ensureThread: Effect.fn("CloudSessionAdapterV2.ensureThread")(function* (t) {
         const now = yield* DateTime.now;

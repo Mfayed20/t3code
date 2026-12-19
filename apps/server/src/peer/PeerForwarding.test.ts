@@ -1018,6 +1018,21 @@ it.effect("refuses what a linked environment cannot take before anything leaves"
         expect(failureOf(relayed), name).toMatchObject({ code: "capability_denied" });
       }
       expect(yield* Ref.get(b.bearers)).toEqual([]);
+
+      // Launching a Cloud thread over a non-full-access link fails immediately before any HTTP call.
+      const cloudRefused = yield* a.call("thread:laptop-full", "t3_thread_launch", {
+        environmentId: box.environmentId,
+        projectId: boxProject,
+        title: "Cloud on auto link",
+        modelSelection: { instanceId: "codex", model: "gpt-5" },
+        cloudExecution: {},
+        message: "Run in Cloud",
+      });
+      expect(failureOf(cloudRefused)).toMatchObject({
+        code: "runtime_mode_escalation_denied",
+      });
+      expect(failureOf(cloudRefused).message).toContain("Cloud");
+      expect(yield* Ref.get(b.bearers)).toEqual([]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

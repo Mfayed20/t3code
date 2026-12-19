@@ -15,11 +15,14 @@ import {
   makeCloudSessionAdapterV2,
 } from "@t3tools/provider-core/server/cloud/session";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcpSession";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -27,6 +30,7 @@ import { runCloudPtyCommand } from "./CloudCli.ts";
 import {
   buildClaudeCloudFollowupArgs,
   buildClaudeCloudLaunchArgs,
+  buildClaudeCloudMcpConfigJson,
   buildClaudeCloudSessionUrl,
   buildClaudeTranscriptControlInput,
   classifyClaudeCloudFailure,
@@ -48,6 +52,7 @@ const FIRST_RUN_THEME_ERROR =
 const CLAUDE_CLOUD_CAPABILITIES = makeCloudCapabilities({
   threads: { canReadThreadSnapshot: true },
   turns: { terminalStatusQuality: "weak" },
+  tools: { supportsMcpTools: true },
 });
 
 export type ClaudeCloudAdapterEnv = ChildProcessSpawner.ChildProcessSpawner;
@@ -148,6 +153,53 @@ function sliceTurnTranscript(
   return [...slice].reverse().find((e) => e.role === "assistant")?.text ?? "";
 }
 
+function withEphemeralMcpConfig<A, E, R>(
+  mcp: McpProviderSessionConfig | undefined,
+  fsOption: Option.Option<FileSystem.FileSystem>,
+  pathOption: Option.Option<Path.Path>,
+  use: (mcpConfigPath: string | undefined) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> {
+  const remoteEndpoint = mcp?.remoteEndpoint?.trim();
+  const authorizationHeader = mcp?.authorizationHeader;
+  if (!remoteEndpoint || !authorizationHeader || Option.isNone(fsOption)) return use(undefined);
+  const fs = fsOption.value;
+  const joinPath = Option.isSome(pathOption)
+    ? (dir: string, file: string) => pathOption.value.join(dir, file)
+    : (dir: string, file: string) => `${dir}/${file}`;
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const configPath = yield* Effect.acquireRelease(
+        Effect.gen(function* () {
+          const dir = yield* fs.makeTempDirectory({ prefix: "t3-claude-cloud-mcp-" });
+          yield* fs.chmod(dir, 0o700).pipe(Effect.ignore);
+          const filePath = joinPath(dir, "mcp.json");
+          yield* fs.writeFileString(
+            filePath,
+            buildClaudeCloudMcpConfigJson({
+              remoteEndpoint,
+              authorizationHeader,
+            }),
+            { mode: 0o600 },
+          );
+          yield* fs.chmod(filePath, 0o600).pipe(Effect.ignore);
+          return { dir, filePath };
+        }),
+        ({ dir, filePath }) =>
+          fs
+            .remove(filePath, { force: true })
+            .pipe(
+              Effect.ignore,
+              Effect.andThen(fs.remove(dir, { recursive: true, force: true }).pipe(Effect.ignore)),
+            ),
+      ).pipe(
+        Effect.map(({ filePath }) => filePath),
+        Effect.orElseSucceed(() => undefined),
+      );
+      return yield* use(configPath);
+    }),
+  );
+}
+
 export const makeClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.make")(function* (input: {
   readonly instanceId: ProviderAdapter.ProviderAdapter["Service"]["instanceId"];
   readonly binaryPath: string;
@@ -157,6 +209,8 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.make")(f
   const alloc = yield* Effect.serviceOption(IdAllocator.IdAllocatorV2);
   const derive = Option.isSome(alloc) ? alloc.value.derive : IdAllocator.derive;
   const ptyOption = yield* Effect.serviceOption(PtyAdapter.PtyAdapter);
+  const fsOption = yield* Effect.serviceOption(FileSystem.FileSystem);
+  const pathOption = yield* Effect.serviceOption(Path.Path);
   const command = input.binaryPath || "claude";
   const claudeEnv = sanitizeClaudeCloudEnv(input.environment, input.explicitEnvVarNames);
   const watermarkRef = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
@@ -231,6 +285,7 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.make")(f
 
       const effort = getModelSelectionStringOptionValue(ctx.turnInput.modelSelection, "effort");
       const { interactionMode, cloudBranch } = ctx;
+      const mcpSession = yield* ctx.readMcpSession();
       const bindMeta = (id: string, url: string, branch?: string, prUrl?: string) =>
         ctx.bindNativeThreadId(id, {
           url,
@@ -268,39 +323,46 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.make")(f
           cloudBranch && !ctx.turnInput.message.text.includes(cloudBranch)
             ? `[Target git branch: ${cloudBranch}]\n\n${ctx.turnInput.message.text}`
             : ctx.turnInput.message.text;
-        const launched = yield* runCloudPtyCommand<LaunchOutcome>({
-          command,
-          args: buildClaudeCloudLaunchArgs({
-            cloudEnvironment: ctx.turnInput.runtimePolicy.cloudExecution?.environmentId ?? "",
-            model: ctx.turnInput.modelSelection.model,
-            effort,
-            interactionMode,
-            prompt,
-          }),
-          cwd,
-          env: claudeEnv,
-          timeoutMs: TURN_TIMEOUT_MS,
-          operation: "claude-cloud-launch",
-          onData: (_chunk, ptyCtx) => {
-            const out = toLaunchOutcome(
-              parseClaudeCloudLaunchOutput(ptyCtx.rawOutput(), {
-                echoedPrompt: prompt,
-                requireCompleteLine: true,
+        const launched = yield* withEphemeralMcpConfig(
+          mcpSession,
+          fsOption,
+          pathOption,
+          (mcpConfigPath) =>
+            runCloudPtyCommand<LaunchOutcome>({
+              command,
+              args: buildClaudeCloudLaunchArgs({
+                cloudEnvironment: ctx.turnInput.runtimePolicy.cloudExecution?.environmentId ?? "",
+                model: ctx.turnInput.modelSelection.model,
+                effort,
+                interactionMode,
+                mcpConfigPath,
+                prompt,
               }),
-            );
-            if (out) ptyCtx.succeed(out);
-          },
-          onExit: (event, ptyCtx) => {
-            const out = toLaunchOutcome(
-              parseClaudeCloudLaunchOutput(ptyCtx.rawOutput(), { echoedPrompt: prompt }),
-              {
-                exitCode: event.exitCode,
-                strippedOutput: ptyCtx.strippedOutput(),
+              cwd,
+              env: claudeEnv,
+              timeoutMs: TURN_TIMEOUT_MS,
+              operation: "claude-cloud-launch",
+              onData: (_chunk, ptyCtx) => {
+                const out = toLaunchOutcome(
+                  parseClaudeCloudLaunchOutput(ptyCtx.rawOutput(), {
+                    echoedPrompt: prompt,
+                    requireCompleteLine: true,
+                  }),
+                );
+                if (out) ptyCtx.succeed(out);
               },
-            );
-            if (out) ptyCtx.succeed(out);
-          },
-        }).pipe(Effect.provideService(PtyAdapter.PtyAdapter, ptyOption.value));
+              onExit: (event, ptyCtx) => {
+                const out = toLaunchOutcome(
+                  parseClaudeCloudLaunchOutput(ptyCtx.rawOutput(), { echoedPrompt: prompt }),
+                  {
+                    exitCode: event.exitCode,
+                    strippedOutput: ptyCtx.strippedOutput(),
+                  },
+                );
+                if (out) ptyCtx.succeed(out);
+              },
+            }).pipe(Effect.provideService(PtyAdapter.PtyAdapter, ptyOption.value)),
+        );
         if (ctx.isInterrupted()) return;
         if (launched.kind === "failure") return yield* ctx.failTurn(launched.failure);
 
@@ -317,20 +379,23 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("ClaudeCloudAdapterV2.make")(f
         return yield* emitReply(launched.sessionId, url, branch, launched.prUrl, reply);
       }
 
-      const res = yield* runCloudCommand({
-        command,
-        args: buildClaudeCloudFollowupArgs({
-          sessionId: existingSessionId,
-          effort,
-          interactionMode,
+      const res = yield* withEphemeralMcpConfig(mcpSession, fsOption, pathOption, (mcpConfigPath) =>
+        runCloudCommand({
+          command,
+          args: buildClaudeCloudFollowupArgs({
+            sessionId: existingSessionId,
+            effort,
+            interactionMode,
+            mcpConfigPath,
+          }),
+          cwd,
+          env: claudeEnv,
+          provider: CLAUDE_DRIVER,
+          stdinText: ctx.turnInput.message.text,
+          timeoutMs: TURN_TIMEOUT_MS,
+          operation: "claude-cloud-followup",
         }),
-        cwd,
-        env: claudeEnv,
-        provider: CLAUDE_DRIVER,
-        stdinText: ctx.turnInput.message.text,
-        timeoutMs: TURN_TIMEOUT_MS,
-        operation: "claude-cloud-followup",
-      });
+      );
       if (ctx.isInterrupted()) return;
       const parsed = parseClaudeCloudFollowupJson(res.stdout);
       if (res.exitCode !== 0 || !parsed?.ok) {

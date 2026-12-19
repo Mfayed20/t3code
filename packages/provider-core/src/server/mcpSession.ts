@@ -62,6 +62,10 @@ export interface McpProviderSessionConfig {
   readonly providerSessionId: string;
   readonly providerInstanceId: ProviderInstanceId;
   readonly endpoint: string;
+  /** Public HTTPS `/mcp` endpoint (override or T3 Connect) reachable from Cloud sandboxes. */
+  readonly remoteEndpoint?: string | undefined;
+  /** Tailscale Serve HTTPS `/mcp` endpoint reachable from tailnet remote servers only. */
+  readonly tailnetEndpoint?: string | undefined;
   readonly authorizationHeader: string;
   /** Omit preview_* instructions when the user withholds agent browser access. */
   readonly browserToolsAvailable: boolean;

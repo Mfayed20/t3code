@@ -38,6 +38,7 @@ import { secretRequestPageUrl } from "./secretRequest.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
 import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTitle.ts";
 import { ThreadCloudExecution } from "./environment.ts";
+import { CloudExecutionMode } from "./server.ts";
 import {
   ThreadGroup,
   OrchestrationV2Actor,
@@ -148,6 +149,11 @@ export const OrchestratorMcpTarget = Schema.Struct({
     ProjectId.annotate({
       description:
         "With `environmentId`: its project to run in. Default: the one with this project's repository.",
+    }),
+  ),
+  cloudExecution: Schema.optional(
+    ThreadCloudExecution.annotate({
+      description: "Run in Cloud; {} uses provider default env. Needs full-access.",
     }),
   ),
 });
@@ -491,6 +497,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   readOnly: OrchestratorMcpThreadReadOnly,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
   itemCount: NonNegativeInt,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
@@ -553,6 +560,7 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   readOnly: OrchestratorMcpThreadReadOnly,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
   runCount: NonNegativeInt,
   itemCount: NonNegativeInt,
   pendingRequestCount: NonNegativeInt,
@@ -776,6 +784,22 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
   canRunChildTask: Schema.Boolean,
   canRunCrossProviderChildTask: Schema.Boolean,
   constraints: Schema.Array(Schema.String),
+  cloud: Schema.optional(
+    Schema.Struct({
+      executionMode: CloudExecutionMode,
+      supportsDefaultEnvironment: Schema.Boolean,
+      environments: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            name: Schema.String,
+            repo: Schema.optional(Schema.String),
+            isDefault: Schema.optional(Schema.Boolean),
+          }),
+        ),
+      ),
+    }),
+  ),
 });
 export type OrchestratorMcpProviderCapability = typeof OrchestratorMcpProviderCapability.Type;
 

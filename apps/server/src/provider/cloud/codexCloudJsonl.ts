@@ -104,6 +104,8 @@ const sanitizeOption = (v: string | undefined) => {
   return t && SAFE_OPTION_RE.test(t) ? t : undefined;
 };
 
+export const CODEX_CLOUD_MCP_BEARER_ENV_VAR = "T3_MCP_BEARER_TOKEN";
+
 export function buildCodexCloudArgs(input: {
   readonly cloudThreadId: string | null;
   readonly prompt: string;
@@ -111,14 +113,27 @@ export function buildCodexCloudArgs(input: {
   readonly cloudEnvironment?: string | undefined;
   readonly reasoningEffort?: string | undefined;
   readonly serviceTier?: string | undefined;
+  readonly mcpRemoteEndpoint?: string | undefined;
   readonly imagePaths: ReadonlyArray<string>;
 }): ReadonlyArray<string> {
   const imageArgs = input.imagePaths.flatMap((p) => ["--image", p]);
   const effort = sanitizeOption(input.reasoningEffort);
   const tier = sanitizeOption(input.serviceTier);
+  const mcpUrl = input.mcpRemoteEndpoint?.trim();
+  const mcpArgs = mcpUrl
+    ? [
+        "-c",
+        `mcp_servers.t3-code.url=${JSON.stringify(mcpUrl)}`,
+        "-c",
+        `mcp_servers.t3-code.bearer_token_env_var=${JSON.stringify(CODEX_CLOUD_MCP_BEARER_ENV_VAR)}`,
+        "-c",
+        "mcp_servers.t3-code.required=false",
+      ]
+    : [];
   const configArgs = [
     ...(effort ? ["-c", `model_reasoning_effort=${effort}`] : []),
     ...(tier ? ["-c", `service_tier=${tier}`] : []),
+    ...mcpArgs,
   ];
   if (input.cloudThreadId !== null) {
     // Cloud resume keeps the thread's saved model and environment.

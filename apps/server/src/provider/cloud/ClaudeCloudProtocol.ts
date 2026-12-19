@@ -88,16 +88,33 @@ export function sanitizeClaudeCloudEnv(
   return next;
 }
 
+export function buildClaudeCloudMcpConfigJson(input: {
+  readonly remoteEndpoint: string;
+  readonly authorizationHeader: string;
+}): string {
+  return JSON.stringify({
+    mcpServers: {
+      "t3-code": {
+        type: "http",
+        url: input.remoteEndpoint,
+        headers: { Authorization: input.authorizationHeader },
+      },
+    },
+  });
+}
+
 export function buildClaudeCloudLaunchArgs(i: {
   readonly cloudEnvironment?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: string | undefined;
   readonly interactionMode?: ProviderInteractionMode | undefined;
+  readonly mcpConfigPath?: string | undefined;
   readonly prompt: string;
 }): ReadonlyArray<string> {
   const env = i.cloudEnvironment?.trim();
   const model = i.model?.trim();
   const effort = normalizeEffort(i.effort);
+  const mcpConfigPath = i.mcpConfigPath?.trim();
   const envArgs = !env
     ? []
     : env.startsWith("ccpool_")
@@ -106,6 +123,7 @@ export function buildClaudeCloudLaunchArgs(i: {
   return [
     "--cloud",
     ...envArgs,
+    ...(mcpConfigPath ? ["--mcp-config", mcpConfigPath] : []),
     ...(model && model !== "default" ? ["--model", model] : []),
     ...(effort ? ["--effort", effort] : []),
     ...(i.interactionMode === "plan" ? ["--permission-mode", "plan"] : []),
@@ -118,14 +136,17 @@ export function buildClaudeCloudFollowupArgs(i: {
   readonly sessionId: string;
   readonly effort?: string | undefined;
   readonly interactionMode?: ProviderInteractionMode | undefined;
+  readonly mcpConfigPath?: string | undefined;
 }): ReadonlyArray<string> {
   const effort = normalizeEffort(i.effort);
+  const mcpConfigPath = i.mcpConfigPath?.trim();
   return [
     "-p",
     "--cloud",
     i.sessionId,
     "--output-format",
     "json",
+    ...(mcpConfigPath ? ["--mcp-config", mcpConfigPath] : []),
     ...(effort ? ["--effort", effort] : []),
     ...(i.interactionMode === "plan" ? ["--permission-mode", "plan"] : []),
   ];

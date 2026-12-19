@@ -2,6 +2,7 @@ import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
+  type CloudExecutionMode,
   CommandId,
   isOrchestrationV2WorkActive,
   ModelSelection,
@@ -47,6 +48,12 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
+import * as DirectEndpoints from "../environment/DirectEndpoints.ts";
+import {
+  isCloudMcpEndpointDeliverable,
+  resolveCloudMcpEndpoints,
+} from "../mcp/CloudMcpEndpoint.ts";
 import { normalizeModelMetricLabel } from "../observability/Attributes.ts";
 import {
   providerSessionsTotal,
@@ -57,6 +64,7 @@ import {
 import * as DocumentText from "../provider/DocumentText.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -96,6 +104,25 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
+
+const CLOUD_MCP_CAPABILITIES: ReadonlySet<import("../mcp/McpInvocationContext.ts").McpCapability> =
+  new Set(["orchestration", "pull-requests", "issues"]);
+
+const mcpCapabilitiesMatch = (
+  actual: ReadonlySet<string>,
+  expected: ReadonlySet<string>,
+  ignoreBackgroundWait: boolean,
+): boolean => {
+  for (const cap of expected) {
+    if (ignoreBackgroundWait && cap === "background-wait") continue;
+    if (!actual.has(cap)) return false;
+  }
+  for (const cap of actual) {
+    if (ignoreBackgroundWait && cap === "background-wait") continue;
+    if (!expected.has(cap)) return false;
+  }
+  return true;
+};
 
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 // A runtime that cannot restore its session comes back as a summary of the thread, so it stays longer.
@@ -361,6 +388,7 @@ export class ProviderSessionManagerV2 extends Context.Service<
 >()("t3/orchestration-v2/ProviderSessionManager/ProviderSessionManagerV2") {}
 
 interface LiveSessionEntry {
+  readonly isCloudSession: boolean;
   readonly attachedThreadIds: ReadonlySet<ThreadId>;
   readonly loadedProviderThreadKeyByThread: ReadonlyMap<ThreadId, string>;
   /** Scope revocation to recorded credential ids so superseded sessions cannot revoke replacements opened before detach. */
@@ -527,6 +555,24 @@ export const layerWithOptions = (
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
       const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+      const cloudEndpointRuntime = yield* Effect.serviceOption(
+        CloudManagedEndpointRuntime.CloudManagedEndpointRuntime,
+      );
+      const directEndpoints = yield* Effect.serviceOption(DirectEndpoints.DirectEndpoints);
+      const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+      const resolveCloudExecutionMode = (
+        providerInstanceId: ProviderInstanceId,
+      ): Effect.Effect<CloudExecutionMode | undefined> =>
+        Option.isNone(providerRegistry)
+          ? Effect.undefined
+          : providerRegistry.value.getProviders.pipe(
+              Effect.map(
+                (providers) =>
+                  providers.find((provider) => provider.instanceId === providerInstanceId)
+                    ?.cloudCapabilities?.executionMode,
+              ),
+              Effect.orElseSucceed(() => undefined),
+            );
       const withEnvironmentReferences = Effect.fn(
         "ProviderSessionManagerV2.withEnvironmentReferences",
       )(function* (threadId: ThreadId, tools: McpProviderSessionTools) {
@@ -843,37 +889,90 @@ export const layerWithOptions = (
       const prepareMcpSession = (
         threadId: ThreadId,
         providerInstanceId: ProviderInstanceId,
+        isCloudSession = false,
       ): Effect.Effect<PreparedMcpCredential> =>
         mcpPrepareLock.withLock(
           threadId,
           Effect.gen(function* () {
+            let cloudEndpoints:
+              | {
+                  readonly remoteEndpoint: string | undefined;
+                  readonly tailnetEndpoint: string | undefined;
+                }
+              | undefined;
+            if (isCloudSession) {
+              const executionMode = yield* resolveCloudExecutionMode(providerInstanceId);
+              const resolved = yield* resolveCloudMcpEndpoints({
+                executionMode,
+                cloudEndpointRuntime: Option.getOrUndefined(cloudEndpointRuntime),
+                directEndpoints: Option.getOrUndefined(directEndpoints),
+              });
+              if (isCloudMcpEndpointDeliverable(executionMode, resolved)) {
+                cloudEndpoints = resolved;
+              }
+            }
+            if (isCloudSession && cloudEndpoints === undefined) {
+              const existing = yield* mcpSessions.read(threadId);
+              if (existing !== undefined) {
+                const currentSessions = yield* Ref.get(sessions);
+                const heldByLocal =
+                  isMcpCredentialReserved(threadId, existing.providerSessionId) ||
+                  Array.from(currentSessions.values()).some(
+                    (entry) =>
+                      !entry.isCloudSession &&
+                      (entry.attachedThreadIds.has(threadId) ||
+                        entry.mcpCredentialIdByThread.get(threadId) === existing.providerSessionId),
+                  );
+                if (!heldByLocal) {
+                  yield* mcpSessionRegistry
+                    .revokeProviderSession(existing.providerSessionId)
+                    .pipe(Effect.andThen(mcpSessions.clear(threadId)), Effect.uninterruptible);
+                }
+              }
+              return { mcpCredentialId: undefined, issued: false };
+            }
+
             // Live providers build MCP clients once; reuse credentials across workspace handoffs.
+            const localAccess = isCloudSession
+              ? {
+                  mcpProject: undefined,
+                  browser: false,
+                  device: false,
+                  tools: EMPTY_MCP_PROVIDER_SESSION_TOOLS,
+                }
+              : yield* agentAccessSettings(threadId);
             const {
               mcpProject,
               browser: browserToolsAvailable,
               device: deviceToolsAvailable,
               tools,
-            } = yield* agentAccessSettings(threadId);
-            const capabilities = new Set<import("../mcp/McpInvocationContext.ts").McpCapability>([
-              "orchestration",
-              "worktree",
-              "pull-requests",
-              "issues",
-            ]);
-            if (browserToolsAvailable) capabilities.add("preview");
-            if (deviceToolsAvailable) capabilities.add("device");
-            const backgroundWait = yield* registry.get(providerInstanceId).pipe(
-              Effect.flatMap((adapter) => adapter.getCapabilities()),
-              Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
-              Effect.option,
-            );
-            if (Option.getOrElse(backgroundWait, () => false)) {
+            } = localAccess;
+            const capabilities = isCloudSession
+              ? new Set(CLOUD_MCP_CAPABILITIES)
+              : new Set<import("../mcp/McpInvocationContext.ts").McpCapability>([
+                  "orchestration",
+                  "worktree",
+                  "pull-requests",
+                  "issues",
+                ]);
+            if (!isCloudSession && browserToolsAvailable) capabilities.add("preview");
+            if (!isCloudSession && deviceToolsAvailable) capabilities.add("device");
+            const backgroundWait = isCloudSession
+              ? Option.some(false)
+              : yield* registry.get(providerInstanceId).pipe(
+                  Effect.flatMap((adapter) => adapter.getCapabilities()),
+                  Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
+                  Effect.option,
+                );
+            if (!isCloudSession && Option.getOrElse(backgroundWait, () => false)) {
               capabilities.add("background-wait");
             }
             const subagent = yield* projectionStore.getThread(threadId).pipe(
               Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
               Effect.orElseSucceed(() => false),
             );
+            const remoteEndpoint = cloudEndpoints?.remoteEndpoint;
+            const tailnetEndpoint = cloudEndpoints?.tailnetEndpoint;
             const existing = yield* mcpSessions.read(threadId);
             if (existing !== undefined) {
               // Reserve before async validation so release cannot revoke between validation and reservation.
@@ -893,11 +992,13 @@ export const layerWithOptions = (
                 resolved !== undefined &&
                 resolved.thread.threadId === threadId &&
                 resolved.thread.providerInstanceId === providerInstanceId &&
-                resolved.capabilities.has("preview") === browserToolsAvailable &&
-                resolved.capabilities.has("device") === deviceToolsAvailable &&
-                // A failed capability read cannot tell that the live credential is wrong.
-                (Option.isNone(backgroundWait) ||
-                  resolved.capabilities.has("background-wait") === backgroundWait.value) &&
+                mcpCapabilitiesMatch(
+                  resolved.capabilities,
+                  capabilities,
+                  !isCloudSession && Option.isNone(backgroundWait),
+                ) &&
+                existing.remoteEndpoint === remoteEndpoint &&
+                existing.tailnetEndpoint === tailnetEndpoint &&
                 // A credential issued while the lineage read failed is replaced once it works.
                 (resolved.thread.subagent === true) === subagent
               ) {
@@ -909,13 +1010,10 @@ export const layerWithOptions = (
                   yield* mcpSessions.set({
                     ...existing,
                     mcpProject,
-                    ...gatewaySignInRequiredFor(threadId),
-                    tools: yield* routeThroughGateway(
-                      threadId,
-                      providerInstanceId,
-                      existing,
-                      tools,
-                    ),
+                    ...(isCloudSession ? {} : gatewaySignInRequiredFor(threadId)),
+                    tools: isCloudSession
+                      ? EMPTY_MCP_PROVIDER_SESSION_TOOLS
+                      : yield* routeThroughGateway(threadId, providerInstanceId, existing, tools),
                   });
                 }).pipe(
                   Effect.onInterrupt(() =>
@@ -943,19 +1041,24 @@ export const layerWithOptions = (
               providerInstanceId,
               browserToolsAvailable,
               capabilities,
+              ...(isCloudSession ? { exactCapabilities: true } : {}),
               subagent,
             });
             yield* mcpSessions.set({
               ...credential.config,
+              ...(remoteEndpoint === undefined ? {} : { remoteEndpoint }),
+              ...(tailnetEndpoint === undefined ? {} : { tailnetEndpoint }),
               subagent,
               mcpProject,
-              ...gatewaySignInRequiredFor(threadId),
-              tools: yield* routeThroughGateway(
-                threadId,
-                providerInstanceId,
-                credential.config,
-                tools,
-              ),
+              ...(isCloudSession ? {} : gatewaySignInRequiredFor(threadId)),
+              tools: isCloudSession
+                ? EMPTY_MCP_PROVIDER_SESSION_TOOLS
+                : yield* routeThroughGateway(
+                    threadId,
+                    providerInstanceId,
+                    credential.config,
+                    tools,
+                  ),
               hasPendingWake: projectionStore
                 .getThreadRecords(threadId, ["runs", "subagents"])
                 .pipe(
@@ -2272,7 +2375,14 @@ export const layerWithOptions = (
               Effect.uninterruptible,
             );
             if (attached !== undefined) {
-              const prepared = yield* prepareMcpSession(input.threadId, input.providerInstanceId);
+              const attachedEntry = (yield* Ref.get(sessions)).get(
+                sessionKey(input.providerSessionId),
+              );
+              const prepared = yield* prepareMcpSession(
+                input.threadId,
+                input.providerInstanceId,
+                attachedEntry?.isCloudSession === true,
+              );
               preparedForCleanup = prepared;
               if (prepared.mcpCredentialId !== undefined) {
                 const mcpCredentialId = prepared.mcpCredentialId;
@@ -3728,15 +3838,51 @@ export const layerWithOptions = (
                   threadId: input.threadId,
                   providerInstanceId: existing.runtime.instanceId,
                 });
+                if (isCloudSession) {
+                  let refreshedCredentialId: string | undefined;
+                  yield* Effect.gen(function* () {
+                    const refreshed = yield* prepareMcpSession(
+                      input.threadId,
+                      existing.runtime.instanceId,
+                      true,
+                    );
+                    refreshedCredentialId = refreshed.mcpCredentialId;
+                    yield* Ref.update(sessions, (current) => {
+                      const entry = current.get(key);
+                      if (entry === undefined || !entry.attachedThreadIds.has(input.threadId)) {
+                        return current;
+                      }
+                      const mcpCredentialIdByThread = new Map(entry.mcpCredentialIdByThread);
+                      if (refreshed.mcpCredentialId === undefined) {
+                        mcpCredentialIdByThread.delete(input.threadId);
+                      } else {
+                        mcpCredentialIdByThread.set(input.threadId, refreshed.mcpCredentialId);
+                      }
+                      const updated = new Map(current);
+                      updated.set(key, { ...entry, mcpCredentialIdByThread });
+                      return updated;
+                    });
+                  }).pipe(
+                    Effect.ensuring(
+                      Effect.sync(() => {
+                        if (refreshedCredentialId !== undefined) {
+                          dropMcpCredentialReservation(input.threadId, refreshedCredentialId);
+                        }
+                      }),
+                    ),
+                  );
+                }
                 yield* touchActivity(input.providerSessionId);
                 return existing.exposedRuntime;
               }
 
               const adapter = yield* lookupAdapter(target);
               yield* checkDriver(target, adapter.driver);
-              const prepared: PreparedMcpCredential = isCloudSession
-                ? { mcpCredentialId: undefined, issued: false }
-                : yield* prepareMcpSession(input.threadId, input.modelSelection.instanceId);
+              const prepared: PreparedMcpCredential = yield* prepareMcpSession(
+                input.threadId,
+                input.modelSelection.instanceId,
+                isCloudSession,
+              );
               const mcpCredentialId = prepared.mcpCredentialId;
               let reservationDropped = mcpCredentialId === undefined;
               const dropReservation = Effect.sync(() => {
@@ -3843,6 +3989,7 @@ export const layerWithOptions = (
                 runtime.providerSession.capabilities.sessions
                   .supportsMultipleProviderThreadsPerSession;
               const entry: LiveSessionEntry = {
+                isCloudSession,
                 attachedThreadIds: new Set([input.threadId]),
                 loadedProviderThreadKeyByThread: new Map(),
                 mcpCredentialIdByThread:

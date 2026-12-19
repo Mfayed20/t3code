@@ -39,6 +39,10 @@ Use **Continue on Cloud or another machine…** from the thread menu, **Run on**
 - **Cloud → Local:** Bring a Cloud thread back to your local machine, with an optional **Pull remote branch into a local worktree** toggle that fetches and checks out the Cloud branch locally while restoring your default local permission mode.
 - **Cloud ↔ Linked Fleet Machines:** Move Cloud threads to linked Fleet machines or move Fleet threads directly into Cloud, including from agent-initiated handoff requests.
 
+## Spawning Cloud Sub-Sessions & Calling T3 from Cloud
+
+Agents, scheduled tasks, workflows, and linked Fleet machines with unfenced `full-access` permissions can launch Cloud child threads directly by passing `cloudExecution` (`{}` for the provider default environment, or `{ environmentId }` from `orchestrator_capabilities`) to `t3_thread_launch` or `delegate_task`. Conversely, when your T3 Code host exposes an authenticated HTTPS `/mcp` endpoint (via T3 Connect or `T3CODE_CLOUD_MCP_URL`), Codex Cloud and Claude Cloud sessions receive a short-lived, least-privilege bearer token so Cloud agents can spawn or coordinate T3 threads when the Cloud sandbox permits outbound HTTPS.
+
 ## Live Links, Recovery & Browser Parity
 
 - **Open in Cloud:** When a Cloud session provides a live web URL, **Thread details** (including compact density) and the **Command Palette** expose **Open in Cloud** with embedded URL credentials stripped.
