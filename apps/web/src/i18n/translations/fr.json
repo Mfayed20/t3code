@@ -23880,5 +23880,20 @@
   "db7510b9fd01d062": "Remplacements",
   "4b0d04596075e4c8": "Chaque dépôt utilise le compte par défaut. Ajoutez un remplacement pour utiliser un autre identifiant pour un propriétaire ou un dépôt.",
   "1c62629150f90c20": "Tous les dépôts de ce propriétaire",
-  "d474542c17ada902": "Ajouter un remplacement"
+  "d474542c17ada902": "Ajouter un remplacement",
+  "33f7f3f8649c9453": [["name"], " Cloud"],
+  "497ccdec2f7fa562": "Environnements Cloud",
+  "47b092ed6a1c487b": "Environnement par défaut",
+  "591263cfd6ce5c5b": [
+    "Exécute les sessions dans ",
+    ["provider"],
+    " avec l'environnement par défaut de la CLI du fournisseur."
+  ],
+  "8325b5548b46fcee": "ID d'environnement",
+  "b3a24e36409a3da0": "Libellé de l'environnement",
+  "4514acf730547a8e": "Libellé (facultatif)",
+  "9bbe311e2f9d2d3a": ["Modifier l'environnement cloud ", ["name"]],
+  "be53fcb88a74fd09": "Modifier",
+  "0231a1da26c42e30": ["Supprimer l'environnement cloud ", ["name"]],
+  "795f6b613f378165": "Supprimer"
 }

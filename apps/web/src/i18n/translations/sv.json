@@ -23605,5 +23605,16 @@
   "db7510b9fd01d062": "Åsidosättningar",
   "4b0d04596075e4c8": "Alla repon använder standardkontot. Lägg till en åsidosättning för att använda en annan inloggning för en ägare eller ett repo.",
   "1c62629150f90c20": "Alla repon som ägaren har",
-  "d474542c17ada902": "Lägg till åsidosättning"
+  "d474542c17ada902": "Lägg till åsidosättning",
+  "33f7f3f8649c9453": [["name"], " moln"],
+  "497ccdec2f7fa562": "Cloud-miljöer",
+  "47b092ed6a1c487b": "Standardmiljö",
+  "591263cfd6ce5c5b": ["Kör sessioner i ", ["provider"], " med leverantörens CLI-standardmiljö."],
+  "8325b5548b46fcee": "Miljö-ID",
+  "b3a24e36409a3da0": "Miljöetikett",
+  "4514acf730547a8e": "Etikett (valfritt)",
+  "9bbe311e2f9d2d3a": ["Redigera molnmiljö ", ["name"]],
+  "be53fcb88a74fd09": "Redigera",
+  "0231a1da26c42e30": ["Ta bort molnmiljön ", ["name"]],
+  "795f6b613f378165": "Ta bort"
 }

@@ -205,6 +205,8 @@ export interface EnvironmentThreadShell {
   readonly interactionMode: OrchestrationV2ThreadShell["interactionMode"];
   readonly branch: string | null;
   readonly worktreePath: string | null;
+  readonly cloudExecution?: OrchestrationV2ThreadShell["cloudExecution"];
+  readonly cloudHandoffOrigin?: OrchestrationV2ThreadShell["cloudHandoffOrigin"];
   readonly lineage: OrchestrationV2ThreadShell["lineage"];
   readonly forkedFrom: OrchestrationV2ThreadShell["forkedFrom"];
   readonly linkOrigin: OrchestrationV2ThreadShell["linkOrigin"] | null;
@@ -383,6 +385,10 @@ export function presentThreadShell(
     interactionMode: thread.interactionMode,
     branch: thread.branch,
     worktreePath: thread.worktreePath,
+    ...(thread.cloudExecution === undefined ? {} : { cloudExecution: thread.cloudExecution }),
+    ...(thread.cloudHandoffOrigin === undefined
+      ? {}
+      : { cloudHandoffOrigin: thread.cloudHandoffOrigin }),
     pullRequests,
     linkedPullRequest: thread.linkedPullRequest ?? null,
     branchPullRequest:

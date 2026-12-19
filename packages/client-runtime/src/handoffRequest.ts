@@ -66,15 +66,16 @@ export const handoffLinkCandidates = (
 export const handoffRequestTarget = <
   Option extends {
     readonly environmentId: EnvironmentId;
+    readonly targetKey?: string;
     readonly reason: string | null;
     readonly projectSelectionRequired?: boolean;
   },
 >(
   options: ReadonlyArray<Option>,
-  wanted: EnvironmentId | null | undefined,
+  wanted: string | null | undefined,
 ): Option | undefined =>
   options.find(
     (option) =>
-      option.environmentId === wanted &&
+      ((option.targetKey ?? option.environmentId) === wanted || option.environmentId === wanted) &&
       (option.reason === null || option.projectSelectionRequired),
   );

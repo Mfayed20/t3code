@@ -23843,5 +23843,20 @@
   "db7510b9fd01d062": "Überschreibungen",
   "4b0d04596075e4c8": "Jedes Repository verwendet das Standardkonto. Füge eine Überschreibung hinzu, um für einen Besitzer oder ein Repository eine andere Anmeldung zu verwenden.",
   "1c62629150f90c20": "Alle Repositorys dieses Besitzers",
-  "d474542c17ada902": "Überschreibung hinzufügen"
+  "d474542c17ada902": "Überschreibung hinzufügen",
+  "33f7f3f8649c9453": [["name"], " Cloud"],
+  "497ccdec2f7fa562": "Cloud-Umgebungen",
+  "47b092ed6a1c487b": "Standardumgebung",
+  "591263cfd6ce5c5b": [
+    "Führt Sitzungen in ",
+    ["provider"],
+    " mit der Standardumgebung der Anbieter-CLI aus."
+  ],
+  "8325b5548b46fcee": "Umgebungs-ID",
+  "b3a24e36409a3da0": "Umgebungsbezeichnung",
+  "4514acf730547a8e": "Bezeichnung (optional)",
+  "9bbe311e2f9d2d3a": ["Cloud-Umgebung ", ["name"], " bearbeiten"],
+  "be53fcb88a74fd09": "Bearbeiten",
+  "0231a1da26c42e30": ["Cloud-Umgebung ", ["name"], " entfernen"],
+  "795f6b613f378165": "Entfernen"
 }

@@ -119,6 +119,7 @@ function claudeSettingsCloudEnvironments(claudeSettings: ClaudeSettings) {
     entries.map((entry) => ({
       id: entry.environmentId,
       name: entry.label,
+      ...(entry.repo ? { repo: entry.repo } : {}),
       source: "settings" as const,
     })),
   );

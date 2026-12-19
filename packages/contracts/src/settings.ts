@@ -776,6 +776,7 @@ export const ProviderCloudEnvironment = Schema.Struct({
   id: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
   label: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
   environmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  repo: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
 });
 export type ProviderCloudEnvironment = typeof ProviderCloudEnvironment.Type;
 

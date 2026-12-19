@@ -23772,5 +23772,20 @@
   "db7510b9fd01d062": "Anulaciones",
   "4b0d04596075e4c8": "Todos los repositorios usan la cuenta predeterminada. Añade una anulación para usar otro inicio de sesión en un propietario o repositorio.",
   "1c62629150f90c20": "Todos los repositorios de este propietario",
-  "d474542c17ada902": "Añadir anulación"
+  "d474542c17ada902": "Añadir anulación",
+  "33f7f3f8649c9453": [["name"], " en la nube"],
+  "497ccdec2f7fa562": "Entornos Cloud",
+  "47b092ed6a1c487b": "Entorno predeterminado",
+  "591263cfd6ce5c5b": [
+    "Ejecuta sesiones en ",
+    ["provider"],
+    " usando el entorno predeterminado de la CLI del proveedor."
+  ],
+  "8325b5548b46fcee": "ID de entorno",
+  "b3a24e36409a3da0": "Etiqueta del entorno",
+  "4514acf730547a8e": "Etiqueta (opcional)",
+  "9bbe311e2f9d2d3a": ["Editar entorno en la nube ", ["name"]],
+  "be53fcb88a74fd09": "Editar",
+  "0231a1da26c42e30": ["Quitar entorno en la nube ", ["name"]],
+  "795f6b613f378165": "Quitar"
 }

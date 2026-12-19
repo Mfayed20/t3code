@@ -23781,5 +23781,20 @@
   "db7510b9fd01d062": "Substituições",
   "4b0d04596075e4c8": "Todos os repositórios usam a conta padrão. Adicione uma substituição para usar outro login em um proprietário ou repositório.",
   "1c62629150f90c20": "Todos os repositórios deste proprietário",
-  "d474542c17ada902": "Adicionar substituição"
+  "d474542c17ada902": "Adicionar substituição",
+  "33f7f3f8649c9453": [["name"], " na nuvem"],
+  "497ccdec2f7fa562": "Ambientes Cloud",
+  "47b092ed6a1c487b": "Ambiente padrão",
+  "591263cfd6ce5c5b": [
+    "Executa sessões em ",
+    ["provider"],
+    " usando o ambiente padrão da CLI do provedor."
+  ],
+  "8325b5548b46fcee": "ID do ambiente",
+  "b3a24e36409a3da0": "Rótulo do ambiente",
+  "4514acf730547a8e": "Rótulo (opcional)",
+  "9bbe311e2f9d2d3a": ["Editar ambiente na nuvem ", ["name"]],
+  "be53fcb88a74fd09": "Editar",
+  "0231a1da26c42e30": ["Remover ambiente na nuvem ", ["name"]],
+  "795f6b613f378165": "Remover"
 }
