@@ -801,6 +801,10 @@
     "./turnFoldReplies": {
       "types": "./src/turnFoldReplies.ts",
       "import": "./src/turnFoldReplies.ts"
+    },
+    "./cloud": {
+      "types": "./src/cloud.ts",
+      "import": "./src/cloud.ts"
     }
   },
   "scripts": {

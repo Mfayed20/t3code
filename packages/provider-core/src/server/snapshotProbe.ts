@@ -5,6 +5,8 @@ import type {
   RuntimeMode,
   ServerProvider,
   ServerProviderAuth,
+  ServerProviderCloudCapabilities,
+  ServerProviderCloudEnvironment,
   ServerProviderSkill,
   ServerProviderSlashCommand,
   ServerProviderModel,
@@ -104,6 +106,7 @@ export interface ProviderProbeResult {
   readonly auth: ServerProviderAuth;
   readonly message?: string;
   readonly usageLimits?: ServerProviderUsageLimits;
+  readonly cloudEnvironments?: ReadonlyArray<ServerProviderCloudEnvironment>;
 }
 
 export interface ServerProviderPresentation {
@@ -113,6 +116,7 @@ export interface ServerProviderPresentation {
   readonly reportsContextWindow?: boolean;
   readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   readonly supportsConversationRollback?: boolean;
+  readonly cloudCapabilities?: ServerProviderCloudCapabilities;
 }
 
 export type ServerProviderDraft = Omit<ServerProvider, "instanceId" | "driver">;
@@ -335,7 +339,13 @@ export function buildServerProvider(input: {
       : {}),
     slashCommands: [...(input.slashCommands ?? [])],
     skills: [...(input.skills ?? [])],
+    ...(input.presentation.cloudCapabilities
+      ? { cloudCapabilities: input.presentation.cloudCapabilities }
+      : {}),
     ...(input.probe.usageLimits ? { usageLimits: input.probe.usageLimits } : {}),
+    ...(input.probe.cloudEnvironments !== undefined
+      ? { cloudEnvironments: [...input.probe.cloudEnvironments] }
+      : {}),
     ...(versionAdvisory ? { versionAdvisory } : {}),
   };
 }

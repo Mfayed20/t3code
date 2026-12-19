@@ -37,9 +37,11 @@ import {
 import { secretRequestPageUrl } from "./secretRequest.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
 import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTitle.ts";
+import { ThreadCloudExecution } from "./environment.ts";
 import {
   ThreadGroup,
   OrchestrationV2Actor,
+  OrchestrationV2CloudHandoffOrigin,
   OrchestrationV2CreationSource,
   OrchestrationV2DelegatedFrom,
   OrchestrationV2FileOperation,
@@ -805,6 +807,9 @@ export const OrchestratorMcpThreadImportInput = Schema.Struct({
   /** The checkout the thread works in here, already prepared. Omit for the project root. */
   worktreePath: Schema.optional(TrimmedNonEmptyString),
   branch: Schema.optional(GitRefName),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
+  cloudHandoffOrigin: Schema.optional(OrchestrationV2CloudHandoffOrigin),
+  pullCloudBranch: Schema.optional(Schema.Boolean),
   /**
    * The thread's git work, uploaded with t3_attachment_prepare_upload: a
    * bundle of its branch and working tree. It lands in a new worktree here,
