@@ -31,6 +31,8 @@ import {
   codexViewedIdlePolicy,
   CodexProviderCapabilities,
 } from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
+import { makeCodexCloudAdapterV2 } from "../cloud/CodexCloudAdapterV2.ts";
 import {
   checkCodexProviderStatus,
   makePendingCodexProvider,
@@ -66,11 +68,15 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   const path = yield* Path.Path;
   const host = yield* ProviderHost.ProviderHost;
   const providerScope = yield* Scope.Scope;
+  const baseEnvironment = yield* mergeProviderInstanceEnvironment(input.environment);
+  const explicitEnvVarNames = new Set(
+    (input.environment ?? []).map((entry) => entry.name.toUpperCase()),
+  );
   const runtime = yield* makeCodexManagedRuntime({
     instanceId,
     enabled,
     config,
-    environment: yield* mergeProviderInstanceEnvironment(input.environment),
+    environment: baseEnvironment,
   });
   const continuationIdentity = codexContinuationIdentity(runtime.homeLayout);
   const stamp = withInstanceIdentity({
@@ -345,7 +351,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   // Launch settings bind the refresh command to the signed-in profile. The registry
   // already wraps openSession in withAccess, so resolve without re-entering it.
   const models = snapshot.getSnapshot.pipe(Effect.map((value) => value.models));
-  const orchestrationAdapter = yield* makeLazyProviderAdapter({
+  const localAdapter = yield* makeLazyProviderAdapter({
     instanceId,
     driver: DRIVER,
     checksVersionAtHandshake: false,
@@ -360,6 +366,22 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
         models,
         resolveRuntime: runtime.resolve,
       }),
+  });
+  const cloudAdapter = yield* makeCodexCloudAdapterV2({
+    instanceId,
+    binaryPath: config.binaryPath,
+    environment: baseEnvironment,
+    explicitEnvVarNames,
+    resolveRuntime: runtime.resolve.pipe(
+      Effect.map((resolved) => ({
+        binaryPath: resolved.config.binaryPath,
+        environment: resolved.environment,
+      })),
+    ),
+  });
+  const orchestrationAdapter = makeCloudRoutingAdapterV2({
+    local: localAdapter,
+    cloud: cloudAdapter,
   });
   const nativeGeneration = yield* makeCodexTextGeneration(
     config,

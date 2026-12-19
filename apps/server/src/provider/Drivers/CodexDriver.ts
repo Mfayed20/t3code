@@ -33,6 +33,8 @@ import {
   CodexProviderCapabilities,
   type CodexAdapterDriverEnv,
 } from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { makeCloudRoutingAdapterV2 } from "@t3tools/provider-core/server/cloud/routing";
+import { makeCodexCloudAdapterV2 } from "../cloud/CodexCloudAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
@@ -293,7 +295,7 @@ export const CodexDriver: ProviderDriver<
         Effect.map((capabilities) => withCodexNativeLatestVersion(capabilities, httpClient)),
       );
 
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+    const localAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       checksVersionAtHandshake: true,
@@ -321,6 +323,22 @@ export const CodexDriver: ProviderDriver<
             compatibility: installation.compatibility,
           },
         ),
+    });
+    const explicitEnvVarNames = new Set(
+      (environment ?? []).map((entry) => entry.name.toUpperCase()),
+    );
+    const cloudEnv = effectiveConfig.homePath
+      ? { ...processEnv, CODEX_HOME: effectiveConfig.homePath }
+      : processEnv;
+    const cloudAdapter = yield* makeCodexCloudAdapterV2({
+      instanceId,
+      binaryPath: effectiveConfig.binaryPath,
+      environment: cloudEnv,
+      explicitEnvVarNames,
+    });
+    const orchestrationAdapter = makeCloudRoutingAdapterV2({
+      local: localAdapter,
+      cloud: cloudAdapter,
     });
 
     // Kick the TTL-gated manifest refresh in the background and classify with the in-memory
