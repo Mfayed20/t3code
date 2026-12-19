@@ -23804,5 +23804,15 @@
   "55dc07268ab1425a": ["/", ["command"], " solo se ejecuta en sesiones locales"],
   "a8b55991dfad2f34": "Vuelve a una sesión local para usar este comando del proveedor.",
   "3574da49e662a99d": ["Desfijar ", ["name"], " como predeterminado para nuevos hilos"],
-  "06af9a77adca67d1": ["Fijar ", ["name"], " como predeterminado para nuevos hilos"]
+  "06af9a77adca67d1": ["Fijar ", ["name"], " como predeterminado para nuevos hilos"],
+  "9b311f1eb0d1084f": "Inicia un nuevo chat para cambiar de modelo",
+  "9a83aa5798aeb79e": "Esta sesión no admite cambiar de modelo una vez iniciada.",
+  "ea01507ef73859f6": ["Cambiado a local para ", ["provider"]],
+  "13936457cf902e93": [
+    "Todavía no hay destinos de Cloud ni remotos configurados para ",
+    ["provider"],
+    "."
+  ],
+  "173e489222c8425f": "Configurar destino en la nube…",
+  "acceca99e41f920f": [["provider"], " no admite la ejecución en la nube."]
 }

@@ -283,3 +283,51 @@ export function normalizeCloudExecution(
 }
 
 export const areCloudExecutionsEqual = threadCloudExecutionsEqual;
+
+export interface ResolvedPinnedCloudDefaultTarget<TProviderInstanceId extends string = string> {
+  readonly providerInstanceId: TProviderInstanceId;
+  readonly cloudExecution: ThreadCloudExecution;
+}
+
+export function resolvePinnedCloudDefaultTarget<TProviderInstanceId extends string>(input: {
+  readonly pinnedCloudDefault:
+    | {
+        readonly providerInstanceId: TProviderInstanceId;
+        readonly environmentId?: string | undefined;
+        readonly label?: string | undefined;
+      }
+    | null
+    | undefined;
+  readonly providers: ReadonlyArray<{
+    readonly instanceId: TProviderInstanceId;
+    readonly enabled: boolean;
+    readonly cloudCapabilities?: ServerProviderCloudCapabilities | undefined;
+  }>;
+  readonly enabledInstanceIds?: ReadonlySet<TProviderInstanceId> | undefined;
+}): ResolvedPinnedCloudDefaultTarget<TProviderInstanceId> | null {
+  const pinned = input.pinnedCloudDefault;
+  if (!pinned) return null;
+  const provider = input.providers.find(
+    (candidate) => candidate.instanceId === pinned.providerInstanceId,
+  );
+  if (!provider || !provider.enabled) return null;
+  if (
+    input.enabledInstanceIds !== undefined &&
+    !input.enabledInstanceIds.has(provider.instanceId)
+  ) {
+    return null;
+  }
+  if (!supportsCloudExecution(provider.cloudCapabilities)) return null;
+  const environmentId = pinned.environmentId?.trim();
+  if (!environmentId && !supportsDefaultCloudEnvironment(provider.cloudCapabilities)) {
+    return null;
+  }
+  const label = pinned.label?.trim();
+  return {
+    providerInstanceId: provider.instanceId,
+    cloudExecution: {
+      ...(environmentId ? { environmentId } : {}),
+      ...(label ? { label } : {}),
+    },
+  };
+}

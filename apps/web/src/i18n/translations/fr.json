@@ -23912,5 +23912,15 @@
   "55dc07268ab1425a": ["/", ["command"], " s'exécute uniquement dans les sessions locales"],
   "a8b55991dfad2f34": "Revenez à une session locale pour utiliser cette commande du fournisseur.",
   "3574da49e662a99d": ["Désépingler ", ["name"], " par défaut pour les nouveaux fils"],
-  "06af9a77adca67d1": ["Épingler ", ["name"], " par défaut pour les nouveaux fils"]
+  "06af9a77adca67d1": ["Épingler ", ["name"], " par défaut pour les nouveaux fils"],
+  "9b311f1eb0d1084f": "Démarrez un nouveau chat pour changer de modèle",
+  "9a83aa5798aeb79e": "Cette session ne prend pas en charge le changement de modèle après son démarrage.",
+  "ea01507ef73859f6": ["Basculé en local pour ", ["provider"]],
+  "13936457cf902e93": [
+    "Aucune cible Cloud ou distante n'est encore configurée pour ",
+    ["provider"],
+    "."
+  ],
+  "173e489222c8425f": "Configurer une cible Cloud…",
+  "acceca99e41f920f": [["provider"], " ne prend pas en charge l'exécution Cloud."]
 }

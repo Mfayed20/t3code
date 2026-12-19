@@ -23875,5 +23875,15 @@
   "55dc07268ab1425a": ["/", ["command"], " funktioniert nur in lokalen Sitzungen"],
   "a8b55991dfad2f34": "Wechsle zurück zu einer lokalen Sitzung, um diesen Anbieterbefehl zu verwenden.",
   "3574da49e662a99d": [["name"], " nicht mehr als Standard für neue Threads anheften"],
-  "06af9a77adca67d1": [["name"], " als Standard für neue Threads anheften"]
+  "06af9a77adca67d1": [["name"], " als Standard für neue Threads anheften"],
+  "9b311f1eb0d1084f": "Neuen Chat starten, um das Modell zu wechseln",
+  "9a83aa5798aeb79e": "Diese Sitzung unterstützt keinen Modellwechsel nach dem Start.",
+  "ea01507ef73859f6": ["Für ", ["provider"], " auf Lokal umgestellt"],
+  "13936457cf902e93": [
+    "Für ",
+    ["provider"],
+    " sind noch keine Cloud- oder Remote-Ziele konfiguriert."
+  ],
+  "173e489222c8425f": "Cloud-Ziel konfigurieren…",
+  "acceca99e41f920f": [["provider"], " unterstützt keine Cloud-Ausführung."]
 }

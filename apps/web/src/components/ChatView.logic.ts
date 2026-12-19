@@ -522,6 +522,7 @@ export function buildLocalDraftThread(
     interactionMode: draftThread.interactionMode,
     branch: draftThread.branch,
     worktreePath: draftThread.worktreePath,
+    ...(draftThread.cloudExecution != null ? { cloudExecution: draftThread.cloudExecution } : {}),
     activeProviderThreadId: null,
     lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
@@ -979,6 +980,7 @@ export function getStartedThreadModelChangeBlockReason(
   input: {
     hasStartedSession: boolean;
     supportsProviderSwitchingViaHandoff?: boolean;
+    supportsModelSwitchInSession?: boolean;
     currentModelSelection: ModelSelection;
     currentProviderInstanceId?: ModelSelection["instanceId"] | null | undefined;
     nextModelSelection: ModelSelection;
@@ -992,10 +994,21 @@ export function getStartedThreadModelChangeBlockReason(
     ...input.currentModelSelection,
     instanceId: input.currentProviderInstanceId ?? input.currentModelSelection.instanceId,
   };
-  if (
-    currentModelSelection.instanceId === input.nextModelSelection.instanceId ||
-    input.supportsProviderSwitchingViaHandoff === true
-  ) {
+  if (currentModelSelection.instanceId === input.nextModelSelection.instanceId) {
+    if (
+      input.supportsModelSwitchInSession === false &&
+      currentModelSelection.model !== input.nextModelSelection.model
+    ) {
+      return {
+        title: resolve(msg("Start a new chat to switch models")),
+        description: resolve(
+          msg("This session does not support switching models after it has started."),
+        ),
+      };
+    }
+    return null;
+  }
+  if (input.supportsProviderSwitchingViaHandoff === true) {
     return null;
   }
   return {

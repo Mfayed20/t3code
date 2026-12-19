@@ -23496,5 +23496,11 @@
   "55dc07268ab1425a": ["/", ["command"], " only runs in local sessions"],
   "a8b55991dfad2f34": "Switch back to a local session to use this provider command.",
   "3574da49e662a99d": ["Unpin ", ["name"], " as default for new threads"],
-  "06af9a77adca67d1": ["Pin ", ["name"], " as default for new threads"]
+  "06af9a77adca67d1": ["Pin ", ["name"], " as default for new threads"],
+  "9b311f1eb0d1084f": "Start a new chat to switch models",
+  "9a83aa5798aeb79e": "This session does not support switching models after it has started.",
+  "ea01507ef73859f6": ["Switched to local for ", ["provider"]],
+  "13936457cf902e93": ["No Cloud or remote targets are configured for ", ["provider"], " yet."],
+  "173e489222c8425f": "Configure Cloud target…",
+  "acceca99e41f920f": [["provider"], " does not support Cloud execution."]
 }
