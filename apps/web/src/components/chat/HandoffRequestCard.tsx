@@ -84,13 +84,15 @@ function PendingHandoffRequest(props: {
     reportFailure: false,
     reportDefect: false,
   });
-  const [picked, setPicked] = useState<EnvironmentId | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [access, setAccess] = useState<AuthMcpClientAccess>(HANDOFF_LINK_DEFAULT_ACCESS);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Two clicks can land before a render.
   const inFlight = useRef(false);
   const options = targets.data?.options ?? [];
+  const optionKeyOf = (option: (typeof options)[number]) =>
+    option.targetKey ?? option.environmentId;
   // Machines this client is connected to and may link the thread's environment to itself.
   const candidates = handoffLinkCandidates(useLinkableMachines(props.environmentId, true));
   const mayLink = useEnvironmentsWithScope(candidates, AuthAccessWriteScope);
@@ -101,12 +103,17 @@ function PendingHandoffRequest(props: {
       targets.data !== null &&
       mayLinkHere &&
       mayLink.has(machine.environmentId) &&
-      !options.some((option) => option.environmentId === machine.environmentId),
+      !options.some(
+        (option) =>
+          option.cloudTarget === undefined && option.environmentId === machine.environmentId,
+      ),
   );
   const wanted = picked ?? item.environmentId;
   const toLink = linkable.find((machine) => machine.environmentId === wanted);
   const chosen = toLink === undefined ? handoffRequestTarget(options, wanted) : undefined;
   const target = toLink ?? chosen;
+  const targetValue =
+    toLink !== undefined ? toLink.environmentId : chosen !== undefined ? optionKeyOf(chosen) : null;
   const suggestedProject =
     target?.environmentId === item.environmentId ? item.projectId : undefined;
   const needsProject =
@@ -137,7 +144,11 @@ function PendingHandoffRequest(props: {
   };
   const disabled = submitting || !canMove;
 
-  const move = (environmentId: EnvironmentId, projectId?: ProjectId) =>
+  const move = (
+    environmentId: EnvironmentId,
+    projectId?: ProjectId,
+    cloudTarget?: (typeof options)[number]["cloudTarget"],
+  ) =>
     start({
       environmentId: props.environmentId,
       input: {
@@ -145,6 +156,7 @@ function PendingHandoffRequest(props: {
         environmentId,
         turnItemId: item.id,
         ...(projectId === undefined ? {} : { projectId }),
+        ...(cloudTarget === undefined ? {} : { cloudTarget }),
       },
     });
 
@@ -188,7 +200,8 @@ function PendingHandoffRequest(props: {
 
   const moveToTarget = (projectId?: ProjectId) => {
     if (toLink !== undefined) void linkAndMove(toLink, projectId);
-    else if (chosen !== undefined) void answer(() => move(chosen.environmentId, projectId));
+    else if (chosen !== undefined)
+      void answer(() => move(chosen.environmentId, projectId, chosen.cloudTarget));
   };
 
   return (
@@ -200,7 +213,7 @@ function PendingHandoffRequest(props: {
       <div className="flex min-h-9 min-w-0 items-center gap-2 px-2.5 pb-1">
         <MonitorUpIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
         <h3 className="min-w-0 flex-1 text-sm font-medium text-foreground">
-          <T>Move this thread to another machine?</T>
+          <T>Move this thread to Cloud or another machine?</T>
         </h3>
       </div>
       <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-background px-2.5 pt-2 pb-2.5">
@@ -211,32 +224,35 @@ function PendingHandoffRequest(props: {
           </T>
         </p>
         <Select
-          value={target?.environmentId ?? null}
+          value={targetValue}
           disabled={disabled || (options.length === 0 && linkable.length === 0)}
           onValueChange={(value) => {
             if (value) setPicked(value);
           }}
         >
-          <SelectTrigger size="sm" aria-label={gt`Machine to continue on`}>
+          <SelectTrigger size="sm" aria-label={gt`Destination to continue on`}>
             <SelectValue>
               {target?.label ??
                 (targets.data === null && targets.error === null
-                  ? gt`Asking linked machines…`
-                  : gt`Choose a machine`)}
+                  ? gt`Checking available destinations…`
+                  : gt`Choose a destination`)}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>
-            {options.map((option) => (
-              <SelectItem
-                key={option.environmentId}
-                value={option.environmentId}
-                disabled={option.reason !== null && !option.projectSelectionRequired}
-              >
-                {option.reason === null || option.projectSelectionRequired
-                  ? option.label
-                  : `${option.label}: ${option.reason}`}
-              </SelectItem>
-            ))}
+            {options.map((option) => {
+              const key = optionKeyOf(option);
+              return (
+                <SelectItem
+                  key={key}
+                  value={key}
+                  disabled={option.reason !== null && !option.projectSelectionRequired}
+                >
+                  {option.reason === null || option.projectSelectionRequired
+                    ? option.label
+                    : `${option.label}: ${option.reason}`}
+                </SelectItem>
+              );
+            })}
             {linkable.map((machine) => (
               <SelectItem key={machine.environmentId} value={machine.environmentId}>
                 {gt`${{ machine: machine.label }} (not linked yet)`}
