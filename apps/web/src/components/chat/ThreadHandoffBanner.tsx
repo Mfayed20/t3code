@@ -10,22 +10,27 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { ThreadId } from "@t3tools/contracts";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { mSource, msg, useGT } from "gt-react";
-import { ArrowUpRightIcon, MonitorUpIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowUpRightIcon, CloudUploadIcon, MonitorUpIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import { environmentCatalog } from "~/connection/catalog";
 import type { MessageResolver } from "~/i18n/messages";
+import { randomUUID } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useConnectedEnvironmentIds } from "~/state/environments";
+import { useGitStackedAction } from "~/state/sourceControlActions";
 import {
   canMoveThreadsAtom,
   dismissedThreadHandoffsAtom,
   openThreadHandoffDialog,
   threadHandoffEnvironment,
 } from "~/state/threadHandoff";
+import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { linkedThreadRouteParams } from "../../linkedThreadSurface";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
@@ -34,6 +39,7 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 type HandoffShell = Pick<EnvironmentThreadShell, "environmentId" | "id" | "handoff"> & {
   readonly linkOrigin?: EnvironmentThreadShell["linkOrigin"];
+  readonly cloudHandoffOrigin?: EnvironmentThreadShell["cloudHandoffOrigin"];
 };
 
 /** Why the composer is closed while a thread moves away, or null when it is open. */
@@ -87,6 +93,9 @@ export function useThreadHandoffBannerItem(
   const navigate = useNavigate();
   const cancel = useAtomCommand(threadHandoffEnvironment.cancel, { reportFailure: false });
   const adopt = useAtomCommand(threadHandoffEnvironment.adopt, { reportFailure: false });
+  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+    reportFailure: false,
+  });
   const [adopting, setAdopting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const connected = useConnectedEnvironmentIds();
@@ -99,6 +108,64 @@ export function useThreadHandoffBannerItem(
     threadHandoffEnvironment.adopt.permissionAtom(shell?.environmentId ?? null),
   );
   const handoff = shell?.handoff ?? null;
+  const cloudHandoffOrigin = shell?.cloudHandoffOrigin ?? null;
+  const recoverySourceCwd =
+    handoff?.state === "departed"
+      ? (handoff.sourceCwd ?? null)
+      : handoff === null && cloudHandoffOrigin?.skippedLocalGitSync === true
+        ? (cloudHandoffOrigin.sourceCwd ?? null)
+        : null;
+  const gitSyncAction = useGitStackedAction({
+    environmentId: shell?.environmentId ?? null,
+    cwd: recoverySourceCwd,
+  });
+  const [pushedHandoffIds, setPushedHandoffIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [pushedCloudOriginThreadIds, setPushedCloudOriginThreadIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [dismissedCloudOriginThreadIds, setDismissedCloudOriginThreadIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+
+  const runPushRecovery = (options: {
+    readonly actionId: string;
+    readonly sourceBranch: string | null | undefined;
+    readonly threadId: ThreadId | undefined;
+    readonly onSuccess: () => void;
+  }) => {
+    void gitSyncAction
+      .run({
+        actionId: options.actionId,
+        action: "commit_push",
+        ...(options.sourceBranch ? { expectedBranch: options.sourceBranch } : {}),
+        ...(options.threadId ? { threadId: options.threadId } : {}),
+      })
+      .then((result) => {
+        if (result._tag === "Success") {
+          options.onSuccess();
+          toastManager.add(
+            stackedThreadToast({
+              type: "success",
+              title: gt`Pushed local changes`,
+              description: options.sourceBranch
+                ? gt`Updated branch ${{ branch: options.sourceBranch }} on remote.`
+                : gt`Updated remote repository.`,
+            }),
+          );
+          return;
+        }
+        if (isAtomCommandInterrupted(result)) return;
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`Could not push local changes`,
+            ...(error instanceof Error ? { description: error.message } : {}),
+          }),
+        );
+      });
+  };
+
   if (shell != null && handoff === null && threadAwaitsAdoption(shell)) {
     const origin = shell.linkOrigin?.label ?? "";
     return {
@@ -138,6 +205,65 @@ export function useThreadHandoffBannerItem(
             ),
           }
         : {}),
+    };
+  }
+  if (
+    shell != null &&
+    handoff === null &&
+    cloudHandoffOrigin?.skippedLocalGitSync === true &&
+    Boolean(cloudHandoffOrigin.sourceCwd) &&
+    !dismissedCloudOriginThreadIds.has(shell.id) &&
+    !pushedCloudOriginThreadIds.has(shell.id)
+  ) {
+    const origin = cloudHandoffOrigin;
+    const clearCloudHandoffOrigin = () => {
+      void updateThreadMetadata({
+        environmentId: shell.environmentId,
+        input: { threadId: shell.id, cloudHandoffOrigin: null },
+      });
+    };
+    return {
+      id: `thread-handoff:${shell.id}:cloud-git-recovery`,
+      variant: "warning",
+      icon: <CloudUploadIcon />,
+      title: gt`Local changes weren't pushed before moving to Cloud`,
+      description: origin.sourceBranch
+        ? gt`Cloud started from remote. Push branch ${{ branch: origin.sourceBranch }} from your local checkout so Cloud can see those changes.`
+        : gt`Cloud started from remote. Push your local checkout so Cloud can see those changes.`,
+      actions: (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={gitSyncAction.isPending || !gitSyncAction.isAllowed}
+          onClick={() =>
+            runPushRecovery({
+              actionId: `handoff-cloud-origin-git-sync:${shell.id}:${randomUUID()}`,
+              sourceBranch: origin.sourceBranch,
+              threadId: origin.sourceThreadId,
+              onSuccess: () => {
+                setPushedCloudOriginThreadIds((current) => {
+                  const next = new Set(current);
+                  next.add(shell.id);
+                  return next;
+                });
+                clearCloudHandoffOrigin();
+              },
+            })
+          }
+        >
+          <CloudUploadIcon />
+          {gitSyncAction.isPending ? gt`Pushing…` : gt`Push local changes now`}
+        </Button>
+      ),
+      dismissLabel: gt`Dismiss`,
+      onDismiss: () => {
+        setDismissedCloudOriginThreadIds((current) => {
+          const next = new Set(current);
+          next.add(shell.id);
+          return next;
+        });
+        clearCloudHandoffOrigin();
+      },
     };
   }
   if (shell == null || handoff === null) return null;
@@ -184,35 +310,70 @@ export function useThreadHandoffBannerItem(
       return { id, variant: "info", icon, title: gt`Moving to ${{ machine }}…` };
     case "departed": {
       const there = scopeThreadRef(handoff.environmentId, handoff.threadId);
+      const showPushRecovery =
+        handoff.skippedLocalGitSync === true &&
+        Boolean(handoff.sourceCwd) &&
+        !pushedHandoffIds.has(handoff.handoffId);
+      const pushedThisHandoff = pushedHandoffIds.has(handoff.handoffId);
       return {
         id,
-        variant: "info",
-        icon,
+        variant: showPushRecovery ? "warning" : "info",
+        icon: showPushRecovery ? <CloudUploadIcon /> : icon,
         title: gt`This thread continues on ${{ machine }}`,
-        description: gt`This copy is read-only.`,
+        description: showPushRecovery
+          ? gt`Local changes weren't pushed before moving. Cloud starts from remote until pushed.`
+          : pushedThisHandoff
+            ? gt`Local changes pushed. This copy is read-only.`
+            : gt`This copy is read-only.`,
         actions: (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() =>
-              // Without a connection to that machine, this one reads the thread over its link.
-              void (connected.includes(handoff.environmentId)
-                ? navigate({
-                    to: "/$environmentId/$threadId",
-                    params: buildThreadRouteParams(there),
+          <div className="flex flex-wrap items-center gap-1.5">
+            {showPushRecovery ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={gitSyncAction.isPending || !gitSyncAction.isAllowed}
+                onClick={() =>
+                  runPushRecovery({
+                    actionId: `handoff-departed-git-sync:${handoff.handoffId}:${randomUUID()}`,
+                    sourceBranch: handoff.sourceBranch,
+                    threadId: shell.id,
+                    onSuccess: () => {
+                      setPushedHandoffIds((current) => {
+                        const next = new Set(current);
+                        next.add(handoff.handoffId);
+                        return next;
+                      });
+                    },
                   })
-                : navigate({
-                    to: "/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId",
-                    params: linkedThreadRouteParams({
-                      viaEnvironmentId: shell.environmentId,
-                      ...there,
-                    }),
-                  }))
-            }
-          >
-            {gt`Open on ${{ machine }}`}
-            <ArrowUpRightIcon />
-          </Button>
+                }
+              >
+                <CloudUploadIcon />
+                {gitSyncAction.isPending ? gt`Pushing…` : gt`Push local changes now`}
+              </Button>
+            ) : null}
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() =>
+                // Without a connection to that machine, this one reads the thread over its link.
+                void (connected.includes(handoff.environmentId)
+                  ? navigate({
+                      to: "/$environmentId/$threadId",
+                      params: buildThreadRouteParams(there),
+                    })
+                  : navigate({
+                      to: "/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId",
+                      params: linkedThreadRouteParams({
+                        viaEnvironmentId: shell.environmentId,
+                        ...there,
+                      }),
+                    }))
+              }
+            >
+              {gt`Open on ${{ machine }}`}
+              <ArrowUpRightIcon />
+            </Button>
+          </div>
         ),
       };
     }

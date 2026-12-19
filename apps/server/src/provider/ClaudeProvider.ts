@@ -45,6 +45,7 @@ import {
   spawnAndCollect,
   type ServerProviderDraft,
 } from "@t3tools/provider-core/server/snapshotProbe";
+import { dedupeCloudEnvironments } from "@t3tools/provider-core/server/cloud/cli";
 import { resolveClaudeSdkExecutablePath } from "./Drivers/ClaudeExecutable.ts";
 import {
   claudeSignedOutMessage,
@@ -100,7 +101,29 @@ const CLAUDE_PRESENTATION = {
   displayName: "Claude",
   showInteractionModeToggle: true,
   reportsContextWindow: true,
+  cloudCapabilities: {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "environment_id",
+    supportsDefaultEnvironment: true,
+    supportsCancel: false,
+    supportsLiveSessionUrl: true,
+    requiresExplicitEnvironment: false,
+  },
 } as const;
+
+function claudeSettingsCloudEnvironments(claudeSettings: ClaudeSettings) {
+  const entries = claudeSettings.cloudEnvironments;
+  if (!entries || entries.length === 0) return undefined;
+  return dedupeCloudEnvironments(
+    entries.map((entry) => ({
+      id: entry.environmentId,
+      name: entry.label,
+      ...(entry.repo ? { repo: entry.repo } : {}),
+      source: "settings" as const,
+    })),
+  );
+}
 function toTitleCaseWords(value: string): string {
   const parts: Array<string> = [];
   for (const part of value.split(/[\s_-]+/g)) {
@@ -987,6 +1010,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     parsedVersion
       ? yield* resolveResetCredits(parsedVersion)
       : undefined;
+  const cloudEnvironments = claudeSettingsCloudEnvironments(claudeSettings);
   const provider = buildServerProvider({
     presentation: CLAUDE_PRESENTATION,
     enabled: claudeSettings.enabled,
@@ -1007,6 +1031,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       },
       ...(versionUpgradeMessage ? { message: versionUpgradeMessage } : {}),
       usageLimits: resetCredits ? { ...usageLimits, resetCredits } : usageLimits,
+      ...(cloudEnvironments ? { cloudEnvironments } : {}),
     },
   });
   // Claude Code lists gateway models only while its one gateway cache holds this base URL, and
@@ -1046,6 +1071,7 @@ export const makePendingClaudeProvider = Effect.fn("ClaudeProvider.makePendingCl
       });
     }
 
+    const cloudEnvironments = claudeSettingsCloudEnvironments(claudeSettings);
     return buildServerProvider({
       presentation: CLAUDE_PRESENTATION,
       enabled: true,
@@ -1057,6 +1083,7 @@ export const makePendingClaudeProvider = Effect.fn("ClaudeProvider.makePendingCl
         status: "warning",
         auth: { status: "unknown" },
         message: "Claude provider status has not been checked in this session yet.",
+        ...(cloudEnvironments ? { cloudEnvironments } : {}),
       },
     });
   },

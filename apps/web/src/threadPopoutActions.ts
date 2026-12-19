@@ -3,12 +3,27 @@ import { useNavigate } from "@tanstack/react-router";
 import { type M, msg } from "gt-react";
 
 import { toastManager } from "./components/ui/toast";
+import { isElectron } from "./env";
 import { useOwnerWindow } from "./lib/ownerWindow";
-import { closeThreadPopout, openThreadPopout, useThreadPopoutStore } from "./threadPopoutStore";
+import {
+  closeThreadPopout,
+  openThreadInNewTab,
+  openThreadPopout,
+  useThreadPopoutStore,
+} from "./threadPopoutStore";
 import { buildThreadRouteParams } from "./threadRoutes";
 
-/** Opens the thread in its own window. A failure leaves the thread where it is and says so. */
+/** Opens the thread in its own window (desktop) or a new tab (web). Reports failure on error. */
 export function popOutThread(threadRef: ScopedThreadRef, m: M): void {
+  if (!isElectron) {
+    if (!openThreadInNewTab(threadRef)) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not open the thread in a new tab")),
+      });
+    }
+    return;
+  }
   const reportFailure = (error?: unknown) => {
     toastManager.add({
       type: "error",

@@ -848,3 +848,61 @@ it.live(
       }),
     ),
 );
+
+it.live(
+  "Cloud launch forces root strategy, full-access, null worktree/branch, and preserves cloudExecution on draft reuse",
+  () =>
+    withGitRepo("launch-cloud-", ({ repo }) =>
+      Effect.gen(function* () {
+        const fixture = makeLaunchFixture({ workspaceRoot: repo });
+        yield* Effect.gen(function* () {
+          const launches = yield* ThreadLaunch.ThreadLaunchService;
+          const threads = yield* ThreadManagement.ThreadManagementService;
+
+          // Fresh Cloud launch ignores requested worktree strategy and approval-required mode.
+          const created = yield* launches.launch({
+            ...launchInput({
+              command: "launch:cloud-new",
+              thread: "thread:cloud-new",
+              message: "Run in cloud",
+              workspace: { type: "worktree", baseRef: "HEAD" },
+            }),
+            runtimeMode: "approval-required",
+            cloudExecution: { environmentId: "env_cloud_1", label: "Cloud Env" },
+          });
+          const createdProjection = yield* threads.getThreadProjection(created.threadId);
+          assert.equal(createdProjection.thread.runtimeMode, "full-access");
+          assert.isNull(createdProjection.thread.worktreePath);
+          assert.isNull(createdProjection.thread.branch);
+          assert.deepEqual(createdProjection.thread.cloudExecution, {
+            environmentId: "env_cloud_1",
+            label: "Cloud Env",
+          });
+
+          // Reusing an empty draft thread applies cloudExecution and normalizes runtimeMode.
+          const draft = yield* launches.launch(
+            launchInput({
+              command: "launch:cloud-draft",
+              thread: "thread:cloud-draft",
+            }),
+          );
+          yield* launches.launch({
+            ...launchInput({
+              command: "launch:cloud-reuse",
+              thread: draft.threadId,
+              message: "Start on cloud",
+            }),
+            reuseExistingThread: true,
+            runtimeMode: "approval-required",
+            cloudExecution: { environmentId: "env_cloud_2", label: "Cloud Env 2" },
+          });
+          const reused = yield* threads.getThreadProjection(draft.threadId);
+          assert.equal(reused.thread.runtimeMode, "full-access");
+          assert.deepEqual(reused.thread.cloudExecution, {
+            environmentId: "env_cloud_2",
+            label: "Cloud Env 2",
+          });
+        }).pipe(Effect.provide(fixture.layer));
+      }),
+    ),
+);

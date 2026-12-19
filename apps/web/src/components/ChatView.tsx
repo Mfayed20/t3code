@@ -74,7 +74,7 @@ import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
-import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import type { ThreadCloudExecution, UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
@@ -90,6 +90,7 @@ import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
+import { canMoveThreadsAtom, openThreadHandoffDialog } from "../state/threadHandoff";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
 import * as Option from "effect/Option";
@@ -251,6 +252,14 @@ import {
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { CloudGitSyncDialog } from "./cloud/CloudGitSyncDialog";
+import { useCloudExecution } from "./chat/useCloudExecution";
+import { useCloudGitSync } from "./chat/useCloudGitSync";
+import {
+  resolvePinnedCloudDefaultTarget,
+  supportsDefaultCloudEnvironment,
+} from "@t3tools/client-runtime/cloud-environments";
+import { resolveAppModelSelectionForInstance } from "../modelSelection";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -327,7 +336,13 @@ import {
   resolveProviderMentionSkillsForCwd,
   resolveProvidersForCwd,
 } from "@t3tools/client-runtime/providerSkills";
-import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
+import {
+  chatGitRemoteSyncAtom,
+  chatGitStatusAtom,
+  NO_CHAT_GIT_REMOTE_SYNC_ATOM,
+  NO_CHAT_GIT_STATUS_ATOM,
+  vcsEnvironment,
+} from "../state/vcs";
 import {
   type EnvironmentPresentation,
   useEnvironment,
@@ -509,6 +524,7 @@ const EMPTY_AUTO_UPDATE_ENVIRONMENTS: ReadonlyArray<EnvironmentPresentation> = [
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
 const EMPTY_THREAD_CONTEXTS: ReadonlyArray<ThreadContextRecord> = [];
 const EMPTY_DEADLINES: ReadonlyArray<number> = [];
+const CLOUD_RUNTIME_MODES = ["full-access"] as const;
 
 const EMPTY_PENDING_FILE_SURFACE_IDS: ReadonlySet<string> = new Set();
 
@@ -840,6 +856,13 @@ export default function ChatView(props: ChatViewProps) {
   const composerModelSelectionExplicit = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.modelSelectionExplicit === true,
   );
+  const composerCloudExecution = useComposerDraftStore(
+    (store) => store.getComposerDraft(composerDraftTarget)?.cloudExecution ?? null,
+  );
+  const composerCloudExecutionExplicit = useComposerDraftStore(
+    (store) => store.getComposerDraft(composerDraftTarget)?.cloudExecutionExplicit === true,
+  );
+  const pinnedCloudDefault = useComposerDraftStore((store) => store.pinnedCloudDefault);
   const composerSelectedModelSelection = useComposerDraftStore((store) => {
     const draft = store.getComposerDraft(composerDraftTarget);
     return draft?.activeProvider
@@ -1560,10 +1583,6 @@ export default function ChatView(props: ChatViewProps) {
     logicalProjectEnvironments.find(
       (environment) => environment.environmentId === activeThread?.environmentId,
     ) ?? null;
-  const showComposerEnvironmentIndicator = shouldShowEnvironmentIndicator({
-    activeEnvironment: activeEnvironmentOption,
-    canPickEnvironment: hasMultipleEnvironments,
-  });
 
   const pullRequestLinking = usePullRequestLinking(environmentId);
   // Best effort: the thread already exists, so a failed link is only logged.
@@ -1588,6 +1607,7 @@ export default function ChatView(props: ChatViewProps) {
     : (primaryEnvironment?.serverConfig ?? null);
   const providerEnvironmentId = (activeThread ? activeEnvironment : primaryEnvironment)
     ?.environmentId;
+  const providerSettings = useEnvironmentSettings(providerEnvironmentId ?? environmentId);
   const gitCwd = activeProject
     ? projectScriptCwd({
         project: { cwd: activeProject.workspaceRoot },
@@ -1647,11 +1667,116 @@ export default function ChatView(props: ChatViewProps) {
       activeProviderThreadId: serverThread?.activeProviderThreadId ?? null,
     });
   const machineLocked = workspaceLocked || hasSecuredKeys;
+  const providerInstanceEntries = providerInstanceEntriesFor(
+    providerStatuses,
+    providerSettings,
+    activeProject?.id ?? null,
+  );
+  const enabledProviderInstanceIds = new Set(
+    providerInstanceEntries.filter((entry) => entry.enabled).map((entry) => entry.instanceId),
+  );
+  const resolvedPinnedCloudDefault =
+    !isServerThread &&
+    draftId !== null &&
+    draftThread !== null &&
+    !draftThread.promotedTo &&
+    draftThread.cloudExecution == null &&
+    draftThread.cloudExecutionExplicit !== true &&
+    draftThread.environmentSelection !== "manual" &&
+    draftThread.workspaceExplicit !== true &&
+    !composerModelSelectionExplicit &&
+    !composerCloudExecutionExplicit
+      ? resolvePinnedCloudDefaultTarget({
+          pinnedCloudDefault,
+          providers: providerStatuses,
+          enabledInstanceIds: enabledProviderInstanceIds,
+        })
+      : null;
+  const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
+  const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
+    entries: providerInstanceEntries,
+    candidateInstanceIds: [
+      resolvedPinnedCloudDefault?.providerInstanceId,
+      selectedProviderByThreadId,
+      activeRuntime?.providerInstanceId,
+      activeThreadModelInstanceId,
+      activeProjectDefaultModelSelection?.instanceId,
+    ],
+    lockedProvider,
+    lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
+  });
+  const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
+  const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
+  const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
+
+  const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
+    useComposerFocus(composerRef);
+
+  const {
+    cloudRunTarget,
+    additionalCloudRunTargets,
+    serverCloudExecution,
+    activeCloudExecution,
+    pendingCloudExecutionChanged,
+    isCloudExecution,
+    effectiveRuntimeMode,
+    canChangeCloudExecution,
+    activeCloudSessionUrl,
+    activeCloudNativeSessionUrl,
+    activeCloudTargetLabel,
+    onCloudExecutionChangeStable,
+    onCloudSwitchDispatchedStable,
+    onManageCloudEnvironmentsStable,
+  } = useCloudExecution({
+    environmentId,
+    providerEnvironmentId,
+    routeThreadKey,
+    isServerThread,
+    draftId,
+    draftThread,
+    activeThread,
+    activeThreadShell,
+    serverProjection,
+    activeProject,
+    providerSettings,
+    providerInstanceEntries,
+    selectedProviderEntry,
+    activeProviderStatus,
+    resolvedPinnedCloudExecution: resolvedPinnedCloudDefault?.cloudExecution ?? null,
+    composerDraftTarget,
+    composerCloudExecution,
+    composerCloudExecutionExplicit,
+    runtimeMode,
+    canOperateThread,
+    activeEnvironmentUnavailable,
+    machineLocked,
+    supportsProviderSwitchingViaHandoff,
+    setMultipleModelSelections,
+    scheduleComposerFocus: scheduleComposerFocusStable,
+  });
+  const canMoveThreadsOnEnvironment = useAtomValue(canMoveThreadsAtom(environmentId));
+  const canContinueElsewhere =
+    isServerThread &&
+    canMoveThreadsOnEnvironment &&
+    threadCanStartHandoff(activeThreadShell?.handoff);
+  const onContinueElsewhereStable = useStableCallback(() => {
+    if (!canContinueElsewhere) return;
+    openThreadHandoffDialog(routeThreadRef);
+  });
+  const hasCloudTarget = isCloudExecution || canChangeCloudExecution;
+  const showComposerEnvironmentIndicator = shouldShowEnvironmentIndicator({
+    activeEnvironment: activeEnvironmentOption,
+    canPickEnvironment: hasMultipleEnvironments,
+    hasCloudTarget,
+  });
   // onEnvironmentChange only retargets an unsent draft. machineLocked alone does not
   // rule out a started thread: one whose machine is offline never loads its
   // messages, so it would otherwise be offered a machine picker that does nothing.
   const canChangeEnvironment =
-    hasMultipleEnvironments && !machineLocked && draftId !== null && !draftThread?.promotedTo;
+    !machineLocked &&
+    draftId !== null &&
+    !draftThread?.promotedTo &&
+    (hasMultipleEnvironments || hasCloudTarget);
 
   const loadBalancingSettings = useClientSettings((settings) => ({
     loadBalancingEnabled: settings.loadBalancingEnabled,
@@ -1674,7 +1799,8 @@ export default function ChatView(props: ChatViewProps) {
     draftThread?.environmentSelection !== "manual" &&
     (!composerHasAttachments || Boolean(draftThread?.loadBalancedEnvironmentId)) &&
     (!draftThread?.branch || draftThread.environmentSelection === "auto") &&
-    !draftThread?.worktreePath,
+    !draftThread?.worktreePath &&
+    !isCloudExecution,
   );
   const referencedThreadContexts = useComposerDraftStore(
     useShallow((store) => {
@@ -1702,26 +1828,6 @@ export default function ChatView(props: ChatViewProps) {
     automaticEnvironment,
     autoUpdateEnvironments,
   });
-  const providerInstanceEntries = providerInstanceEntriesFor(
-    providerStatuses,
-    settings,
-    activeProject?.id ?? null,
-  );
-  const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
-  const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
-    entries: providerInstanceEntries,
-    candidateInstanceIds: [
-      selectedProviderByThreadId,
-      activeRuntime?.providerInstanceId,
-      activeThreadModelInstanceId,
-      activeProjectDefaultModelSelection?.instanceId,
-    ],
-    lockedProvider,
-    lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
-  });
-  const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
-  const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
-  const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
   const activeUsageModel =
     [
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
@@ -2106,6 +2212,18 @@ export default function ChatView(props: ChatViewProps) {
   const filesHead = gitStatusQuery.data?.headSha ?? gitStatusQuery.data?.refName ?? null;
   const filesMutationId =
     filesHead === null ? workspaceMutationId : `${workspaceMutationId ?? ""}:${filesHead}`;
+  const gitRemoteSyncStatus = useAtomValue(
+    gitStatusAtom
+      ? chatGitRemoteSyncAtom(
+          workspaceRevision.pending
+            ? revisionedQuery(gitStatusAtom, undefined, { startedUnder: gitStatusRevision })
+            : revisionedQuery(
+                gitStatusAtom,
+                workspaceMutationId === null ? undefined : gitStatusRevision,
+              ),
+        )
+      : NO_CHAT_GIT_REMOTE_SYNC_ATOM,
+  );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const backgroundThread = use(BackgroundThreadContext);
   const ownerDocument = view.document;
@@ -2230,7 +2348,7 @@ export default function ChatView(props: ChatViewProps) {
       isDraftHeroState,
       persistInActiveThreads: settings.persistComposerContextStrip,
       hasActiveProject: activeProject !== null && !showProviderSubagentBar,
-      isGitRepo,
+      isGitRepo: isGitRepo && !isCloudExecution,
       showEnvironmentIndicator: showComposerEnvironmentIndicator,
     });
   const terminalShortcutLabelOptions = {
@@ -2293,8 +2411,38 @@ export default function ChatView(props: ChatViewProps) {
     sendInFlightRef,
   });
 
-  const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
-    useComposerFocus(composerRef);
+  const refreshGitStatusStable = useStableCallback(() => {
+    void gitStatusQuery.refresh();
+  });
+  const switchBackToLocalStable = useStableCallback(() => {
+    onCloudExecutionChangeStable(null);
+  });
+  const cloudGitSync = useCloudGitSync({
+    environmentId,
+    routeThreadKey,
+    isServerThread,
+    activeThreadId,
+    activeProjectId: activeProject?.id,
+    serverCloudExecution,
+    activeCloudExecution,
+    activeCloudTargetLabel,
+    gitStatusCwd,
+    gitIsRepo: gitStatusQuery.data?.isRepo === true,
+    gitBranch: gitStatusQuery.data?.refName ?? null,
+    hasWorkingTreeChanges: gitStatusQuery.data?.hasWorkingTreeChanges === true,
+    aheadCount: gitRemoteSyncStatus?.aheadCount ?? 0,
+    hasUpstream: gitRemoteSyncStatus?.hasUpstream ?? true,
+    onRefreshGitStatus: refreshGitStatusStable,
+    onSwitchBackToLocal: switchBackToLocalStable,
+  });
+  const handleCloudExecutionChangeStable = useStableCallback(
+    (nextCloudExecution: ThreadCloudExecution | null) => {
+      if (nextCloudExecution === null) {
+        cloudGitSync.clearSkippedForCurrentThreadStable();
+      }
+      onCloudExecutionChangeStable(nextCloudExecution);
+    },
+  );
   const canInterruptRunningThread =
     canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
   const onInterrupt = async () => {
@@ -2347,7 +2495,7 @@ export default function ChatView(props: ChatViewProps) {
       input: {
         threadId: activeThreadId,
         message: { messageId: newMessageId(), role: "user", text, attachments: [] },
-        runtimeMode,
+        runtimeMode: effectiveRuntimeMode,
         interactionMode: DEFAULT_INTERACTION_MODE,
         dispatchMode: "queue",
       },
@@ -2807,14 +2955,15 @@ export default function ChatView(props: ChatViewProps) {
       ? (draftThread?.worktreeRepositories ?? rememberedWorktreeRepositories)
       : undefined,
   }).strategyRepositories;
-  const localCheckoutBranchMismatch = isServerThread
-    ? resolveLocalCheckoutBranchMismatch({
-        effectiveEnvMode: envMode,
-        activeWorktreePath,
-        activeThreadBranch,
-        currentGitBranch: gitStatusQuery.data?.refName ?? null,
-      })
-    : null;
+  const localCheckoutBranchMismatch =
+    isServerThread && !isCloudExecution
+      ? resolveLocalCheckoutBranchMismatch({
+          effectiveEnvMode: envMode,
+          activeWorktreePath,
+          activeThreadBranch,
+          currentGitBranch: gitStatusQuery.data?.refName ?? null,
+        })
+      : null;
   const publishComposerOverlayHeight = (height: number) => {
     const nextHeight = Math.ceil(height);
     if (nextHeight <= 0) return;
@@ -3007,7 +3156,7 @@ export default function ChatView(props: ChatViewProps) {
     limitRecoveryHoldsSnooze,
     activeProjectCwd,
     serverConfig,
-    runtimeMode,
+    runtimeMode: effectiveRuntimeMode,
     isWorking,
     // A waiting run is checkpoint drain; Stop there reaches its background work.
     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
@@ -3053,6 +3202,9 @@ export default function ChatView(props: ChatViewProps) {
     serverProjection,
     pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
     freshSessionPending,
+    serverCloudExecution !== null || activeCloudExecution !== null
+      ? { from: serverCloudExecution, to: activeCloudExecution }
+      : null,
   );
   const compactThreadUnavailable =
     !canOperateThread ||
@@ -3172,6 +3324,7 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
+  const cloudSyncBannerItems = cloudGitSync.cloudSyncBannerItems;
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
     const fallbackSelection = draftFallback?.selection;
@@ -3254,6 +3407,7 @@ export default function ChatView(props: ChatViewProps) {
         ...heldSendItems,
         ...systemComposerBannerItems,
         ...handoffItems,
+        ...cloudSyncBannerItems,
       ];
     }
     return [
@@ -3267,6 +3421,7 @@ export default function ChatView(props: ChatViewProps) {
       ...heldSendItems,
       ...systemComposerBannerItems,
       ...handoffItems,
+      ...cloudSyncBannerItems,
       branchMismatchBannerItem(
         {
           mismatchKey: activeBranchMismatchKey,
@@ -3332,7 +3487,9 @@ export default function ChatView(props: ChatViewProps) {
     };
   };
   const getShortcutContextStable = useStableCallback(getShortcutContext);
-  const retainedSkillMentions = useAtomValue(serverEnvironment.skillMentionsAtom(environmentId));
+  const retainedSkillMentions = useAtomValue(
+    serverEnvironment.skillMentionsAtom(providerEnvironmentId ?? environmentId),
+  );
   const timelineSkills = activeProviderStatus
     ? resolveProviderMentionSkillsForCwd(activeProviderStatus, gitCwd, retainedSkillMentions)
     : EMPTY_PROVIDER_SKILLS;
@@ -3391,12 +3548,43 @@ export default function ChatView(props: ChatViewProps) {
         openThreadFind(activeThreadKey);
       },
       "composer.cycleHost": ({ event }) => {
-        if (!canChangeEnvironment) return false;
+        const defaultCloudTarget: ThreadCloudExecution | null =
+          cloudRunTarget === undefined
+            ? null
+            : supportsDefaultCloudEnvironment(cloudRunTarget.cloudCapabilities)
+              ? {}
+              : cloudRunTarget.environments[0]
+                ? {
+                    environmentId: cloudRunTarget.environments[0].environmentId,
+                    label: cloudRunTarget.environments[0].label,
+                  }
+                : null;
+        const canToggleCloud =
+          canChangeCloudExecution && (isCloudExecution || defaultCloudTarget !== null);
+        const canCyclePhysical = canChangeEnvironment && hasMultipleEnvironments;
+        if (!canCyclePhysical && !canToggleCloud) return false;
         if (event.repeat) return;
+        if (isServerThread) {
+          if (!canToggleCloud) return false;
+          handleCloudExecutionChangeStable(isCloudExecution ? null : defaultCloudTarget);
+          return;
+        }
+        if (isCloudExecution) {
+          handleCloudExecutionChangeStable(null);
+          return;
+        }
         const currentId = readPendingEnvironmentChange()?.environmentId ?? environmentId;
         const index = logicalProjectEnvironments.findIndex(
           (env) => env.environmentId === currentId,
         );
+        if (
+          canToggleCloud &&
+          (logicalProjectEnvironments.length <= 1 ||
+            index === logicalProjectEnvironments.length - 1)
+        ) {
+          handleCloudExecutionChangeStable(defaultCloudTarget);
+          return;
+        }
         const next = logicalProjectEnvironments[(index + 1) % logicalProjectEnvironments.length];
         if (next) onEnvironmentChangeStable(next.environmentId);
       },
@@ -3481,7 +3669,7 @@ export default function ChatView(props: ChatViewProps) {
   const sideChat = useSideChat({
     threadRef: sideChatsOffered && isServerThread ? activeThreadRef : null,
     readSettings: () => ({
-      runtimeMode,
+      runtimeMode: effectiveRuntimeMode,
       modelSelection: composerRef.current?.getSendContext().selectedModelSelection,
     }),
     onError: (message) => {
@@ -3575,6 +3763,16 @@ export default function ChatView(props: ChatViewProps) {
     void sendStandaloneCommand("/compact", gt`Failed to compact context.`);
   };
 
+  const activeProviderSession = activeProviderThread?.providerSessionId
+    ? serverProjection?.providerSessions.find(
+        (session) => session.id === activeProviderThread.providerSessionId,
+      )
+    : serverProjection?.providerSessions.findLast(
+        (session) => session.providerInstanceId === activeThread?.modelSelection.instanceId,
+      );
+  const supportsModelSwitchInSession =
+    activeProviderSession?.capabilities?.sessions.supportsModelSwitchInSession !== false;
+
   const {
     getModelDisabledReason,
     handleRuntimeModeChangeStable,
@@ -3593,14 +3791,42 @@ export default function ChatView(props: ChatViewProps) {
     providerStatuses,
     lockedProvider,
     supportsProviderSwitchingViaHandoff,
+    supportsModelSwitchInSession,
     multipleModelSelections,
     runtimeMode,
     isLocalDraftThread,
+    activeCloudExecution,
+    serverCloudExecution,
     canOverrideServerThreadEnvMode,
     setPendingServerThreadEnvModeEntry,
     setPendingServerThreadStartFromOriginByThreadId,
     scheduleComposerFocus: scheduleComposerFocusStable,
   });
+  const onSelectCloudProviderTarget = (target: {
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly cloudExecution: ThreadCloudExecution;
+  }) => {
+    if (!canChangeCloudExecution) return;
+    if (target.providerInstanceId !== activeProviderInstanceId) {
+      const providerEntry = providerInstanceEntries.find(
+        (entry) => entry.instanceId === target.providerInstanceId,
+      );
+      const preferredModel =
+        resolveAppModelSelectionForInstance(
+          target.providerInstanceId,
+          settings,
+          providerStatuses,
+          undefined,
+        ) ?? providerEntry?.models[0]?.slug;
+      if (preferredModel) {
+        onProviderModelSelectStable(target.providerInstanceId, preferredModel, {
+          focusComposer: false,
+        });
+      }
+    }
+    handleCloudExecutionChangeStable(target.cloudExecution);
+  };
+  const onSelectCloudProviderTargetStable = useStableCallback(onSelectCloudProviderTarget);
   const { onResume, isResuming } = useComposerResume({
     environmentId,
     routeThreadKey,
@@ -3613,7 +3839,7 @@ export default function ChatView(props: ChatViewProps) {
     isRevertingCheckpoint,
     threadDetailLoading,
     activeEnvironmentUnavailable,
-    runtimeMode,
+    runtimeMode: effectiveRuntimeMode,
     localCheckoutBranchMismatch,
     composerRef,
     persistThreadSettingsForNextTurn,
@@ -3640,8 +3866,12 @@ export default function ChatView(props: ChatViewProps) {
     isGitRepo,
     knownIsGitRepo,
     phase,
-    runtimeMode,
+    runtimeMode: effectiveRuntimeMode,
     sendEnvMode,
+    cloudExecution: activeCloudExecution,
+    pendingCloudExecutionChanged,
+    onCloudSwitchDispatched: onCloudSwitchDispatchedStable,
+    confirmCloudGitSync: cloudGitSync.confirmCloudGitSyncStable,
     worktreeRepositories,
     startFromOrigin,
     localCheckoutBranchMismatch,
@@ -4032,6 +4262,7 @@ export default function ChatView(props: ChatViewProps) {
       serverThreadRef={routeKind === "server" ? routeThreadRef : null}
       environmentId={activeThread.environmentId}
       visible={rightPanelOpen}
+      isCloudExecution={isCloudExecution}
       composerDraftTarget={composerDraftTarget}
       keybindings={keybindings}
       previewScripts={activeProject ? activeProjectScripts : undefined}
@@ -4190,6 +4421,8 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
+              cloudExecution={activeCloudExecution}
+              cloudTargetLabel={activeCloudTargetLabel}
               activeThreadLinkOrigin={
                 activeThreadShell?.linkOrigin == null
                   ? null
@@ -4482,6 +4715,7 @@ export default function ChatView(props: ChatViewProps) {
                                 composerRef={composerRef}
                                 composerDraftTarget={composerDraftTarget}
                                 environmentId={environmentId}
+                                providerEnvironmentId={providerEnvironmentId}
                                 attachmentUploadsCapabilityKnown={attachmentUploadsCapabilityKnown}
                                 supportsAttachmentUploads={supportsAttachmentUploads}
                                 supportsQuestionAttachments={supportsQuestionAttachments}
@@ -4558,8 +4792,9 @@ export default function ChatView(props: ChatViewProps) {
                                 pendingUserInputs={pendingUserInputs}
                                 activePendingIsResponding={activePendingIsResponding}
                                 respondingRequestIds={respondingRequestIds}
-                                runtimeMode={runtimeMode}
+                                runtimeMode={effectiveRuntimeMode}
                                 defaultRuntimeMode={defaultRuntimeMode}
+                                isCloudExecution={isCloudExecution}
                                 lockedProvider={modelPickerLockedProvider}
                                 providerStatuses={providerStatuses as ServerProvider[]}
                                 providerCatalogKnown={serverConfig !== null}
@@ -4658,8 +4893,8 @@ export default function ChatView(props: ChatViewProps) {
                                   projectId={activeThread.projectId}
                                   worktreePath={activeThread.worktreePath}
                                   isServerThread={isServerThread}
-                                  showGitControls={workspaceModesOffered}
-                                  showBranchControls={isGitRepo}
+                                  showGitControls={workspaceModesOffered && !isCloudExecution}
+                                  showBranchControls={isGitRepo && !isCloudExecution}
                                   {...(routeKind === "draft" && draftId ? { draftId } : {})}
                                   onEnvModeChange={onEnvModeChangeStable}
                                   startFromOrigin={startFromOrigin}
@@ -4691,22 +4926,46 @@ export default function ChatView(props: ChatViewProps) {
                                       : undefined
                                   }
                                   availableEnvironments={logicalProjectEnvironments}
+                                  cloudRunTarget={cloudRunTarget}
+                                  additionalCloudRunTargets={additionalCloudRunTargets}
+                                  cloudExecution={activeCloudExecution}
+                                  {...(canChangeCloudExecution
+                                    ? {
+                                        onCloudExecutionChange: handleCloudExecutionChangeStable,
+                                        onSelectCloudProviderTarget:
+                                          onSelectCloudProviderTargetStable,
+                                      }
+                                    : {})}
+                                  {...(cloudRunTarget
+                                    ? { onManageCloudEnvironments: onManageCloudEnvironmentsStable }
+                                    : {})}
+                                  {...(canContinueElsewhere
+                                    ? { onContinueElsewhere: onContinueElsewhereStable }
+                                    : {})}
                                   {...(isServerThread
                                     ? {}
                                     : {
                                         trailing: (
                                           <ComposerContextPermissions
                                             environmentId={environmentId}
-                                            runtimeMode={runtimeMode}
-                                            supportedRuntimeModes={draftSupportedRuntimeModes(
-                                              activeProviderStatus?.supportedRuntimeModes,
-                                              multipleModelSelections,
-                                              providerStatuses,
-                                            )}
-                                            instanceId={draftRuntimeModeLimitsInstance(
-                                              activeProviderStatus?.instanceId,
-                                              multipleModelSelections,
-                                            )}
+                                            runtimeMode={effectiveRuntimeMode}
+                                            supportedRuntimeModes={
+                                              isCloudExecution
+                                                ? CLOUD_RUNTIME_MODES
+                                                : draftSupportedRuntimeModes(
+                                                    activeProviderStatus?.supportedRuntimeModes,
+                                                    multipleModelSelections,
+                                                    providerStatuses,
+                                                  )
+                                            }
+                                            instanceId={
+                                              isCloudExecution
+                                                ? undefined
+                                                : draftRuntimeModeLimitsInstance(
+                                                    activeProviderStatus?.instanceId,
+                                                    multipleModelSelections,
+                                                  )
+                                            }
                                             cwd={gitCwd}
                                             onRuntimeModeChange={handleRuntimeModeChangeStable}
                                           />
@@ -4788,6 +5047,23 @@ export default function ChatView(props: ChatViewProps) {
                   envLocked={workspaceLocked}
                   machineLocked={machineLocked}
                   availableEnvironments={logicalProjectEnvironments}
+                  cloudRunTarget={cloudRunTarget}
+                  additionalCloudRunTargets={additionalCloudRunTargets}
+                  cloudExecution={activeCloudExecution}
+                  cloudSessionUrl={activeCloudSessionUrl}
+                  cloudNativeSessionUrl={activeCloudNativeSessionUrl}
+                  {...(canChangeCloudExecution
+                    ? {
+                        onCloudExecutionChange: handleCloudExecutionChangeStable,
+                        onSelectCloudProviderTarget: onSelectCloudProviderTargetStable,
+                      }
+                    : {})}
+                  {...(cloudRunTarget
+                    ? { onManageCloudEnvironments: onManageCloudEnvironmentsStable }
+                    : {})}
+                  {...(canContinueElsewhere
+                    ? { onContinueElsewhere: onContinueElsewhereStable }
+                    : {})}
                   autoEnvironmentLabel={autoEnvironmentLabel}
                   onAutoEnvironment={
                     draftId &&
@@ -4837,6 +5113,24 @@ export default function ChatView(props: ChatViewProps) {
                 />
               </>
             )}
+
+            {gitStatusCwd !== null ? (
+              <CloudGitSyncDialog
+                open={cloudGitSync.cloudGitSyncDialogOpen}
+                onOpenChange={cloudGitSync.onDialogOpenChangeStable}
+                environmentId={environmentId}
+                threadId={activeThreadId ?? undefined}
+                projectId={activeProject?.id}
+                cwd={gitStatusCwd}
+                branch={gitStatusQuery.data?.refName ?? null}
+                hasUncommittedChanges={gitStatusQuery.data?.hasWorkingTreeChanges === true}
+                aheadCount={gitRemoteSyncStatus?.aheadCount ?? 0}
+                hasUpstream={gitRemoteSyncStatus?.hasUpstream ?? true}
+                targetLabel={activeCloudTargetLabel}
+                onPushAndSend={cloudGitSync.onPushAndSendStable}
+                onSendWithoutPush={cloudGitSync.onSendWithoutPushStable}
+              />
+            ) : null}
           </ThreadFindCanvas>
         </div>
 
@@ -4844,6 +5138,7 @@ export default function ChatView(props: ChatViewProps) {
           <ChatTerminalDrawers
             activeThreadKey={activeThreadKey}
             activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
+            isCloudExecution={isCloudExecution}
             composerHeight={composerReservedHeight}
             launchContext={activeTerminalLaunchContext ?? null}
             onTerminalOpenChange={setTerminalOpenStable}
@@ -4982,12 +5277,22 @@ function usePendingHandoffRow(
   projection: ThreadStructure | null,
   selection: ModelSelection | null | undefined,
   freshSession: boolean,
+  cloudTransition?: {
+    readonly from: ThreadCloudExecution | null;
+    readonly to: ThreadCloudExecution | null;
+  } | null,
 ) {
   const providers = useAtomValue(
     providersIgnoringCheckedAtAtom(providerEnvironmentId ?? environmentId),
   );
   const available = providerEnvironmentId === undefined ? EMPTY_PROVIDERS : providers;
-  const endpoints = resolvePendingHandoff(projection, selection, available, freshSession);
+  const endpoints = resolvePendingHandoff(
+    projection,
+    selection,
+    available,
+    freshSession,
+    cloudTransition,
+  );
   if (endpoints === null) return null;
   return (
     <div className="chat-content-lane">

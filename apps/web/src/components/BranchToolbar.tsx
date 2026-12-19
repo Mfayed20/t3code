@@ -12,9 +12,16 @@ import { readLocalApi } from "../localApi";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadCloudExecution, ThreadId } from "@t3tools/contracts";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
-import { FolderGit2Icon, FolderGitIcon, FolderIcon, PlusIcon, ScaleIcon } from "lucide-react";
+import {
+  ArrowRightLeftIcon,
+  FolderGit2Icon,
+  FolderGitIcon,
+  FolderIcon,
+  PlusIcon,
+  ScaleIcon,
+} from "lucide-react";
 import {
   Fragment,
   type Ref,
@@ -47,6 +54,7 @@ import { useProject } from "../state/entities";
 import { environmentThreadShells } from "../state/threads";
 import {
   ADD_TO_MACHINE_LABEL_CLASS,
+  type CloudRunTarget,
   type EnvMode,
   type EnvironmentOption,
   type PreviousWorktreeSeed,
@@ -63,6 +71,12 @@ import {
   type BranchToolbarBranchSelectorHandle,
 } from "./BranchToolbarBranchSelector";
 import { BranchToolbarEnvironmentSelector } from "./BranchToolbarEnvironmentSelector";
+import {
+  CloudTargetMenuItems,
+  normalizeAdditionalCloudRunTargets,
+  resolveCloudTargetMenuState,
+  type CloudProviderTargetSelection,
+} from "./cloud/CloudTargetMenuItems";
 import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
 import { type AddProjectTarget, useAddProjectTargets } from "../hooks/useAddProjectTargets";
 import { BranchToolbarEnvModeSelector } from "./BranchToolbarEnvModeSelector";
@@ -170,6 +184,13 @@ interface BranchToolbarProps {
   trailing?: ReactNode;
   availableEnvironments?: readonly EnvironmentOption[];
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  cloudRunTarget?: CloudRunTarget | undefined;
+  additionalCloudRunTargets?: ReadonlyArray<CloudRunTarget> | undefined;
+  cloudExecution?: ThreadCloudExecution | null | undefined;
+  onCloudExecutionChange?: ((cloudExecution: ThreadCloudExecution | null) => void) | undefined;
+  onSelectCloudProviderTarget?: ((target: CloudProviderTargetSelection) => void) | undefined;
+  onManageCloudEnvironments?: (() => void) | undefined;
+  onContinueElsewhere?: (() => void) | undefined;
 }
 
 function showWorkspaceContextMenu(event: ReactMouseEvent, workspacePath: string, m: M) {
@@ -216,12 +237,20 @@ interface RunContextSelectorProps {
   autoEnvironmentLabel?: string | undefined;
   onAutoEnvironment?: (() => void) | undefined;
   envLocked: boolean;
+  machineLocked: boolean;
   envModeLocked: boolean;
   environmentId: EnvironmentId;
   availableEnvironments: readonly EnvironmentOption[] | undefined;
   showEnvironmentPicker: boolean;
   showEnvironmentIndicator: boolean;
   onEnvironmentChange: ((environmentId: EnvironmentId) => void) | undefined;
+  cloudRunTarget?: CloudRunTarget | undefined;
+  additionalCloudRunTargets?: ReadonlyArray<CloudRunTarget> | undefined;
+  cloudExecution?: ThreadCloudExecution | null | undefined;
+  onCloudExecutionChange?: ((cloudExecution: ThreadCloudExecution | null) => void) | undefined;
+  onSelectCloudProviderTarget?: ((target: CloudProviderTargetSelection) => void) | undefined;
+  onManageCloudEnvironments?: (() => void) | undefined;
+  onContinueElsewhere?: (() => void) | undefined;
   effectiveEnvMode: EnvMode;
   activeWorktreePath: string | null;
   onEnvModeChange: (mode: EnvMode) => void;
@@ -241,12 +270,20 @@ const RunContextSelector = memo(function RunContextSelector({
   autoEnvironmentLabel,
   onAutoEnvironment,
   envLocked,
+  machineLocked,
   envModeLocked,
   environmentId,
   availableEnvironments,
   showEnvironmentPicker,
   showEnvironmentIndicator: showToolbarMachine,
   onEnvironmentChange,
+  cloudRunTarget,
+  additionalCloudRunTargets,
+  cloudExecution,
+  onCloudExecutionChange,
+  onSelectCloudProviderTarget,
+  onManageCloudEnvironments,
+  onContinueElsewhere,
   effectiveEnvMode: requestedEnvMode,
   activeWorktreePath,
   onEnvModeChange,
@@ -270,6 +307,18 @@ const RunContextSelector = memo(function RunContextSelector({
   );
   const activeEnvironment =
     availableEnvironments?.find((env) => env.environmentId === environmentId) ?? null;
+
+  const cloudMenuState = resolveCloudTargetMenuState(
+    {
+      cloudRunTarget,
+      additionalCloudRunTargets: onSelectCloudProviderTarget
+        ? additionalCloudRunTargets
+        : undefined,
+      cloudExecution,
+    },
+    m,
+  );
+
   // A folder no worktree can come from runs threads in place, whatever mode was requested.
   const forceNewWorktree = offersWorkspaceModes && requestedForceNewWorktree;
   const effectiveEnvMode = offersWorkspaceModes ? requestedEnvMode : "local";
@@ -287,13 +336,46 @@ const RunContextSelector = memo(function RunContextSelector({
         ? resolveEnvModeLabel("worktree", m)
         : resolveCurrentWorkspaceLabel(activeWorktreePath, m);
   const isPanel = mode !== "toolbar";
-  const showMachineMenu = mode !== "workspace" && (showEnvironmentPicker || addTargets.length > 0);
+  const hasCloudSelection = cloudMenuState.hasCloudSelection;
+  const activeCloudLabel = cloudMenuState.activeCloudLabel;
+  const hasAdditionalCloudTargets =
+    cloudMenuState.additionalTargets.length > 0 && onSelectCloudProviderTarget !== undefined;
+  const canSwitchCloud =
+    (onCloudExecutionChange !== undefined && (cloudRunTarget !== undefined || hasCloudSelection)) ||
+    hasAdditionalCloudTargets;
+  const canContinueElsewhere = envLocked && onContinueElsewhere !== undefined;
+  const showMachineMenu =
+    mode !== "workspace" &&
+    (showEnvironmentPicker ||
+      (!machineLocked && addTargets.length > 0) ||
+      canSwitchCloud ||
+      canContinueElsewhere ||
+      cloudRunTarget !== undefined ||
+      hasCloudSelection);
   const showWorkspaceMenu =
-    mode !== "machine" && offersWorkspaceModes && (mode === "toolbar" || !forceNewWorktree);
+    mode !== "machine" &&
+    offersWorkspaceModes &&
+    !hasCloudSelection &&
+    (mode === "toolbar" || !forceNewWorktree);
+  const canPickMachineTarget =
+    (!machineLocked &&
+      (onEnvironmentChange !== undefined ||
+        addTargets.length > 0 ||
+        onAutoEnvironment !== undefined)) ||
+    canSwitchCloud ||
+    canContinueElsewhere;
+  const canInteractMachine = showMachineMenu && canPickMachineTarget;
+  const canInteractWorkspace = showWorkspaceMenu && !envLocked && !envModeLocked;
   const isLocked =
-    envLocked || (mode === "machine" ? !showMachineMenu : envModeLocked || !showWorkspaceMenu);
-  const showEnvironmentIndicator = mode === "machine" || (mode === "toolbar" && showToolbarMachine);
-  const machineLabel = autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`;
+    mode === "machine"
+      ? !canInteractMachine
+      : mode === "workspace"
+        ? !canInteractWorkspace
+        : !canInteractMachine && !canInteractWorkspace;
+  const showEnvironmentIndicator =
+    mode === "machine" || (mode === "toolbar" && (showToolbarMachine || hasCloudSelection));
+  const machineLabel =
+    activeCloudLabel ?? autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`;
   const context = showEnvironmentIndicator ? machineLabel : workspaceLabel;
   const panelLabel = isPanel ? gt`Run context: ${{ context }}` : undefined;
   const workspacePath =
@@ -322,9 +404,20 @@ const RunContextSelector = memo(function RunContextSelector({
   const environmentIcon = (
     <SharedTooltipTrigger
       render={<span className="relative inline-flex shrink-0" />}
-      label={badgeWorkspaceMode ? `${machineLabel} · ${workspaceLabel}` : machineLabel}
+      label={
+        badgeWorkspaceMode && !hasCloudSelection
+          ? `${machineLabel} · ${workspaceLabel}`
+          : machineLabel
+      }
     >
-      {autoEnvironmentLabel ? (
+      {hasCloudSelection ? (
+        <EnvironmentMachineIcon
+          kind="cloud"
+          className={
+            isPanel ? cn(THREAD_DETAILS_PANEL_ICON_CLASS, "-mx-px size-4.5") : "size-3 shrink-0"
+          }
+        />
+      ) : autoEnvironmentLabel ? (
         <ScaleIcon
           className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"}
           aria-hidden="true"
@@ -338,7 +431,7 @@ const RunContextSelector = memo(function RunContextSelector({
           }
         />
       )}
-      {badgeWorkspaceMode ? (
+      {badgeWorkspaceMode && !hasCloudSelection ? (
         <WorkspaceIcon
           className="absolute -end-1 -bottom-1 size-2.5 rounded-xs bg-popover text-muted-foreground"
           strokeWidth={2.5}
@@ -347,12 +440,13 @@ const RunContextSelector = memo(function RunContextSelector({
       ) : null}
     </SharedTooltipTrigger>
   );
-  const icon = showEnvironmentIndicator ? environmentIcon : workspaceIcon;
+  const effectiveEnvironmentIndicator = showEnvironmentIndicator || hasCloudSelection;
+  const icon = effectiveEnvironmentIndicator ? environmentIcon : workspaceIcon;
   const triggerContent = (
     <>
       {icon}
       <ComposerContextLabel displayMode={isPanel ? "panel" : "toolbar"}>
-        {showEnvironmentIndicator ? (
+        {effectiveEnvironmentIndicator ? (
           <span dir={textDirection(machineLabel)}>{machineLabel}</span>
         ) : mode === "toolbar" ? (
           (autoEnvironmentLabel ?? workspaceLabel)
@@ -360,7 +454,7 @@ const RunContextSelector = memo(function RunContextSelector({
           workspaceLabel
         )}
       </ComposerContextLabel>
-      {mode === "machine" && !offersWorkspaceModes ? workspaceIcon : null}
+      {mode === "machine" && !offersWorkspaceModes && !hasCloudSelection ? workspaceIcon : null}
     </>
   );
 
@@ -431,20 +525,24 @@ const RunContextSelector = memo(function RunContextSelector({
                 <T>Run on</T>
               </MenuGroupLabel>
               <MenuRadioGroup
-                value={autoEnvironmentLabel ? "auto" : environmentId}
-                onValueChange={(value) =>
-                  value === "auto"
-                    ? onAutoEnvironment?.()
-                    : onEnvironmentChange?.(value as EnvironmentId)
-                }
+                value={hasCloudSelection ? "" : autoEnvironmentLabel ? "auto" : environmentId}
+                onValueChange={(value) => {
+                  if (value === "auto") {
+                    if (!machineLocked) onAutoEnvironment?.();
+                  } else if (!machineLocked && onEnvironmentChange) {
+                    onEnvironmentChange(value as EnvironmentId);
+                  } else if (value === environmentId) {
+                    onCloudExecutionChange?.(null);
+                  }
+                }}
               >
                 {onAutoEnvironment && (
                   <MenuRadioItem
                     value="auto"
-                    disabled={envLocked}
+                    disabled={machineLocked}
                     closeOnClick
                     onClick={() => {
-                      if (autoEnvironmentLabel) onAutoEnvironment?.();
+                      if (!machineLocked && autoEnvironmentLabel) onAutoEnvironment?.();
                     }}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
@@ -467,7 +565,8 @@ const RunContextSelector = memo(function RunContextSelector({
                       <MenuRadioItem
                         data-pin-item-id={env.environmentId}
                         disabled={
-                          envLocked || (!onEnvironmentChange && env.environmentId !== environmentId)
+                          (machineLocked || !onEnvironmentChange) &&
+                          env.environmentId !== environmentId
                         }
                         value={env.environmentId}
                         closeOnClick
@@ -489,7 +588,7 @@ const RunContextSelector = memo(function RunContextSelector({
                   );
                 })}
               </MenuRadioGroup>
-              {addTargets.length > 0 ? (
+              {!machineLocked && addTargets.length > 0 ? (
                 <MenuSub>
                   <MenuSubTrigger>
                     <span className={ADD_TO_MACHINE_LABEL_CLASS}>
@@ -516,7 +615,25 @@ const RunContextSelector = memo(function RunContextSelector({
                   </MenuSubPopup>
                 </MenuSub>
               ) : null}
+              {canContinueElsewhere ? (
+                <MenuItem onClick={onContinueElsewhere}>
+                  <span className={ADD_TO_MACHINE_LABEL_CLASS}>
+                    <ArrowRightLeftIcon className="size-3" aria-hidden="true" />
+                    <span className="min-w-0 truncate">
+                      <T>Move to another machine…</T>
+                    </span>
+                  </span>
+                </MenuItem>
+              ) : null}
             </MenuGroup>
+            <CloudTargetMenuItems
+              variant="menu"
+              cloudRunTarget={cloudRunTarget}
+              state={cloudMenuState}
+              onCloudExecutionChange={onCloudExecutionChange}
+              onSelectCloudProviderTarget={onSelectCloudProviderTarget}
+              onManageCloudEnvironments={onManageCloudEnvironments}
+            />
             {showWorkspaceMenu ? <MenuSeparator /> : null}
           </>
         ) : null}
@@ -759,6 +876,13 @@ export const BranchToolbar = memo(function BranchToolbar({
   composerTarget,
   availableEnvironments,
   onEnvironmentChange,
+  cloudRunTarget,
+  additionalCloudRunTargets,
+  cloudExecution,
+  onCloudExecutionChange,
+  onSelectCloudProviderTarget,
+  onManageCloudEnvironments,
+  onContinueElsewhere,
   trailing,
 }: BranchToolbarProps) {
   const m = useMessages();
@@ -816,17 +940,30 @@ export const BranchToolbar = memo(function BranchToolbar({
   const addTargets = machineLocked ? [] : cloneTargets;
   const onAddToMachine = (targetEnvironmentId: EnvironmentId | null) =>
     openAddProjectToMachine({ projectRef: activeProjectRef, targetEnvironmentId });
-  // A project on one machine still gets the picker when it can be added to another.
+  const hasCloudSelection = cloudExecution !== null && cloudExecution !== undefined;
+  const hasAdditionalCloudTargets =
+    onSelectCloudProviderTarget !== undefined &&
+    normalizeAdditionalCloudRunTargets(cloudRunTarget, additionalCloudRunTargets).length > 0;
+  const hasCloudTarget =
+    hasCloudSelection ||
+    (cloudRunTarget !== undefined && onCloudExecutionChange !== undefined) ||
+    hasAdditionalCloudTargets;
+  const canContinueElsewhere = envLocked && onContinueElsewhere !== undefined;
+  // A project on one machine still gets the picker when it can be added to another or run in cloud.
   const hasMultipleEnvironments = (availableEnvironments?.length ?? 0) > 1 || addTargets.length > 0;
   const showEnvironmentPicker =
-    !machineLocked && hasMultipleEnvironments && onEnvironmentChange !== undefined;
+    (!machineLocked && hasMultipleEnvironments && onEnvironmentChange !== undefined) ||
+    ((cloudRunTarget !== undefined || hasCloudSelection) && onCloudExecutionChange !== undefined) ||
+    hasAdditionalCloudTargets ||
+    canContinueElsewhere;
   const activeEnvironmentOption =
     availableEnvironments?.find((env) => env.environmentId === environmentId) ?? null;
-  // Started threads get no handler but still show which machine they run on,
+  // Started threads get no handler but still show which machine/cloud they run on,
   // matching the strip visibility ChatView computes from the same inputs.
   const showEnvironmentIndicator = shouldShowEnvironmentIndicator({
     activeEnvironment: activeEnvironmentOption,
-    canPickEnvironment: hasMultipleEnvironments,
+    canPickEnvironment: hasMultipleEnvironments || canContinueElsewhere,
+    hasCloudTarget,
   });
   const [attachStrip, labelsOverflow] = useLabelsOverflow();
   const plainProjectBaseBranch = useWorktreeBaseBranch(activeProject ?? null);
@@ -848,12 +985,20 @@ export const BranchToolbar = memo(function BranchToolbar({
     autoEnvironmentLabel,
     onAutoEnvironment,
     envLocked,
+    machineLocked,
     envModeLocked,
     environmentId,
     availableEnvironments,
     showEnvironmentPicker,
     showEnvironmentIndicator,
     onEnvironmentChange,
+    cloudRunTarget,
+    additionalCloudRunTargets,
+    cloudExecution,
+    onCloudExecutionChange,
+    onSelectCloudProviderTarget,
+    onManageCloudEnvironments,
+    onContinueElsewhere,
     effectiveEnvMode,
     activeWorktreePath,
     onEnvModeChange,
@@ -869,12 +1014,16 @@ export const BranchToolbar = memo(function BranchToolbar({
       activeEnvironmentOption !== null ||
       !!autoEnvironmentLabel ||
       showEnvironmentPicker ||
-      (!envLocked && addTargets.length > 0);
+      hasCloudSelection ||
+      hasCloudTarget ||
+      (!machineLocked && addTargets.length > 0);
     const showMachineRow = showMachine && (panelSection === "all" || panelSection === "machine");
     const showWorkspaceRow =
+      !hasCloudSelection &&
       (showGitControls || !showMachine || machineRowHidden) &&
       (panelSection === "all" || panelSection === "workspace");
-    const showBranchRow = panelSection === "all" || panelSection === "branch";
+    const showBranchRow =
+      (panelSection === "all" || panelSection === "branch") && showBranchControls;
     // Thread details hides a block only when it is `:empty`, so skip the wrapper too.
     if (!showMachineRow && !showWorkspaceRow && !showBranchRow) return null;
     return (
@@ -939,6 +1088,13 @@ export const BranchToolbar = memo(function BranchToolbar({
                 availableEnvironments={availableEnvironments}
                 {...(showEnvironmentPicker ? { onEnvironmentChange } : {})}
                 {...(addTargets.length > 0 ? { onAddToMachine: () => onAddToMachine(null) } : {})}
+                cloudRunTarget={cloudRunTarget}
+                additionalCloudRunTargets={additionalCloudRunTargets}
+                cloudExecution={cloudExecution}
+                onCloudExecutionChange={onCloudExecutionChange}
+                onSelectCloudProviderTarget={onSelectCloudProviderTarget}
+                onManageCloudEnvironments={onManageCloudEnvironments}
+                onContinueElsewhere={envLocked ? onContinueElsewhere : undefined}
               />
               {showGitControls ? (
                 <Separator

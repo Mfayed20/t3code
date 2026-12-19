@@ -207,3 +207,255 @@ it("keeps a started thread's hidden model when its checked row is picked again",
     expect(call).not.toMatchObject({ input: { modelSelection: { model: "gpt-6-astra" } } });
   }
 });
+
+it("resolves pinnedCloudDefault only when the pinned provider is enabled, cloud-capable, and supports the target", async () => {
+  const { resolvePinnedCloudDefaultTarget } =
+    await import("@t3tools/client-runtime/cloud-environments");
+  const codexId = ProviderInstanceId.make("codex");
+  const piId = ProviderInstanceId.make("pi");
+  const disabledClaudeId = ProviderInstanceId.make("claudeAgent");
+
+  const testProviders: ReadonlyArray<ServerProvider> = [
+    {
+      ...providers[0]!,
+      instanceId: codexId,
+      driver: ProviderDriverKind.make("codex"),
+      enabled: true,
+      cloudCapabilities: {
+        supported: true,
+        executionMode: "native_cloud",
+        environmentIdKind: "environment_id",
+        supportsDefaultEnvironment: true,
+        supportsCancel: true,
+        supportsLiveSessionUrl: true,
+        requiresExplicitEnvironment: false,
+      },
+    },
+    {
+      ...providers[0]!,
+      instanceId: piId,
+      driver: ProviderDriverKind.make("pi"),
+      enabled: true,
+      cloudCapabilities: {
+        supported: true,
+        executionMode: "remote_ssh",
+        environmentIdKind: "ssh_target",
+        supportsDefaultEnvironment: false,
+        supportsCancel: false,
+        supportsLiveSessionUrl: false,
+        requiresExplicitEnvironment: true,
+      },
+    },
+    {
+      ...providers[0]!,
+      instanceId: disabledClaudeId,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      enabled: false,
+      cloudCapabilities: {
+        supported: true,
+        executionMode: "native_cloud",
+        environmentIdKind: "environment_id",
+        supportsDefaultEnvironment: true,
+        supportsCancel: false,
+        supportsLiveSessionUrl: true,
+        requiresExplicitEnvironment: false,
+      },
+    },
+  ];
+
+  expect(
+    resolvePinnedCloudDefaultTarget({
+      pinnedCloudDefault: {
+        providerInstanceId: codexId,
+        environmentId: "env_repo",
+        label: "t3code",
+      },
+      providers: testProviders,
+    }),
+  ).toEqual({
+    providerInstanceId: codexId,
+    cloudExecution: { environmentId: "env_repo", label: "t3code" },
+  });
+
+  expect(
+    resolvePinnedCloudDefaultTarget({
+      pinnedCloudDefault: { providerInstanceId: disabledClaudeId },
+      providers: testProviders,
+    }),
+  ).toBeNull();
+
+  expect(
+    resolvePinnedCloudDefaultTarget({
+      pinnedCloudDefault: { providerInstanceId: piId },
+      providers: testProviders,
+    }),
+  ).toBeNull();
+  expect(
+    resolvePinnedCloudDefaultTarget({
+      pinnedCloudDefault: {
+        providerInstanceId: piId,
+        environmentId: "ssh://dev@box/repo",
+        label: "Build box",
+      },
+      providers: testProviders,
+    }),
+  ).toEqual({
+    providerInstanceId: piId,
+    cloudExecution: { environmentId: "ssh://dev@box/repo", label: "Build box" },
+  });
+});
+
+it("blocks same-provider model switches when supportsModelSwitchInSession is false", async () => {
+  const { setModelSelection } = setup();
+  const thread = cursorThread("thread-no-model-switch");
+  appAtomRegistry.set(shellAtom(thread.id), thread);
+  const runtime = {
+    status: "idle",
+    activeRunId: null,
+    providerInstanceId: cursor,
+    providerName: "Grok Build",
+    lastError: null,
+    lastErrorClass: null,
+    lastErrorCode: null,
+    usageLimitResetAt: null,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  } as const;
+
+  function BlockedPicker() {
+    const { getModelDisabledReason, onProviderModelSelectStable } = useComposerSelection({
+      environmentId,
+      composerDraftTarget: scopeThreadRef(environmentId, thread.id),
+      draftThread: null,
+      activeThread: thread,
+      activeRuntime: runtime,
+      activeProjectSettings: { settings: { newWorktreesStartFromOrigin: false } },
+      settings: DEFAULT_UNIFIED_SETTINGS,
+      providerStatuses: providers,
+      lockedProvider: null,
+      supportsProviderSwitchingViaHandoff: true,
+      supportsModelSwitchInSession: false,
+      multipleModelSelections: null,
+      runtimeMode: "full-access",
+      isLocalDraftThread: false,
+      canOverrideServerThreadEnvMode: false,
+      setPendingServerThreadEnvModeEntry: () => {},
+      setPendingServerThreadStartFromOriginByThreadId: () => {},
+      scheduleComposerFocus: () => {},
+    });
+    return (
+      <>
+        <div data-testid="disabled-reason">
+          {getModelDisabledReason(cursor, "auto-smart") ?? ""}
+        </div>
+        <button type="button" onClick={() => onProviderModelSelectStable(cursor, "auto-smart")}>
+          Switch blocked model
+        </button>
+      </>
+    );
+  }
+
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <BlockedPicker />
+    </AppAtomRegistryProvider>,
+  );
+
+  await expect
+    .element(page.getByTestId("disabled-reason"))
+    .toHaveTextContent(
+      "This session does not support switching models after it has started. Start a new thread to use this model.",
+    );
+  await page.getByRole("button", { name: "Switch blocked model" }).click();
+  expect(setModelSelection).not.toHaveBeenCalled();
+});
+
+it("restores the active server thread's exact Cloud environment ID when returning to its provider", async () => {
+  const { setModelSelection } = setup();
+  setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
+  const claudeId = ProviderInstanceId.make("claudeAgent");
+  const codexId = ProviderInstanceId.make("codex");
+  const thread = {
+    environmentId,
+    id: ThreadId.make("thread-cloud-restore"),
+    modelSelection: createModelSelection(claudeId, "claude-sonnet-4-6"),
+    cloudExecution: { environmentId: "env_prod_123", label: "Production" },
+  } as EnvironmentThreadShell;
+  const threadRef = scopeThreadRef(environmentId, thread.id);
+  const nativeCaps = {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "environment_id",
+    supportsDefaultEnvironment: true,
+    supportsCancel: true,
+    supportsLiveSessionUrl: true,
+    requiresExplicitEnvironment: false,
+  } as const;
+  const cloudProviders: ReadonlyArray<ServerProvider> = [
+    {
+      ...providers[0]!,
+      instanceId: claudeId,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      cloudCapabilities: nativeCaps,
+      models: [{ slug: "claude-sonnet-4-6", name: "Sonnet", isCustom: false, capabilities: {} }],
+    },
+    {
+      ...providers[0]!,
+      instanceId: codexId,
+      driver: ProviderDriverKind.make("codex"),
+      cloudCapabilities: nativeCaps,
+      models: [{ slug: "gpt-5-codex", name: "Codex", isCustom: false, capabilities: {} }],
+    },
+  ];
+  appAtomRegistry.set(shellAtom(thread.id), thread);
+
+  function CloudSwitcher() {
+    const { onProviderModelSelectStable } = useComposerSelection({
+      environmentId,
+      composerDraftTarget: threadRef,
+      draftThread: null,
+      activeThread: thread,
+      activeRuntime: null,
+      activeProjectSettings: { settings: { newWorktreesStartFromOrigin: false } },
+      settings: DEFAULT_UNIFIED_SETTINGS,
+      providerStatuses: cloudProviders,
+      lockedProvider: null,
+      supportsProviderSwitchingViaHandoff: true,
+      multipleModelSelections: null,
+      runtimeMode: "full-access",
+      isLocalDraftThread: false,
+      activeCloudExecution: { environmentId: "env_prod_123", label: "Production" },
+      serverCloudExecution: { environmentId: "env_prod_123", label: "Production" },
+      canOverrideServerThreadEnvMode: false,
+      setPendingServerThreadEnvModeEntry: () => {},
+      setPendingServerThreadStartFromOriginByThreadId: () => {},
+      scheduleComposerFocus: () => {},
+    });
+    return (
+      <>
+        <button type="button" onClick={() => onProviderModelSelectStable(codexId, "gpt-5-codex")}>
+          Switch to Codex
+        </button>
+        <button
+          type="button"
+          onClick={() => onProviderModelSelectStable(claudeId, "claude-sonnet-4-6")}
+        >
+          Return to Claude
+        </button>
+      </>
+    );
+  }
+
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <CloudSwitcher />
+    </AppAtomRegistryProvider>,
+  );
+
+  await page.getByRole("button", { name: "Switch to Codex" }).click();
+  expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.cloudExecution).toEqual({});
+
+  await page.getByRole("button", { name: "Return to Claude" }).click();
+  expect(
+    useComposerDraftStore.getState().getComposerDraft(threadRef)?.cloudExecutionExplicit ?? false,
+  ).toBe(false);
+});

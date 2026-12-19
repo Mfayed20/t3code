@@ -5191,4 +5191,213 @@ describe("OrchestratorMcpService thread stop", () => {
         }).pipe(Effect.provide(layerTest));
       }),
   );
+
+  it.effect(
+    "exposes provider cloud capabilities, thread cloudExecution metadata, and local Cloud delegate_task",
+    () =>
+      Effect.gen(function* () {
+        const cloudInstanceId = ProviderInstanceId.make("codex");
+        const cloudProvider: ServerProvider = {
+          instanceId: cloudInstanceId,
+          driver: ProviderDriverKind.make("codex"),
+          displayName: "Codex",
+          enabled: true,
+          installed: true,
+          version: "1.0.0",
+          status: "ready",
+          auth: { status: "authenticated" },
+          checkedAt: "2026-01-01T00:00:00.000Z",
+          models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
+          slashCommands: [],
+          skills: [],
+          cloudCapabilities: {
+            supported: true,
+            executionMode: "native_cloud",
+            environmentIdKind: "environment_id",
+            supportsDefaultEnvironment: true,
+            supportsCancel: true,
+            supportsLiveSessionUrl: true,
+            requiresExplicitEnvironment: false,
+          },
+          cloudEnvironments: [
+            {
+              id: "env_prod",
+              name: "Prod Cloud",
+              repo: "acme/app",
+              isDefault: true,
+              source: "settings",
+            },
+          ],
+        };
+        const projectId = ProjectId.make("project:cloud-mcp");
+        const parentThreadId = ThreadId.make("thread:cloud-parent");
+        const parentRunId = RunId.make("run:cloud-parent");
+        const parentRootNodeId = NodeId.make("node:cloud-parent-root");
+        const cloudThreadShell: OrchestrationV2ThreadShell = {
+          ...liveThreadShell(parentThreadId, { runtimeMode: "full-access" }),
+          projectId,
+          title: "Cloud parent",
+          modelSelection: { instanceId: cloudInstanceId, model: "gpt-5.4" },
+          activeRunId: parentRunId,
+          latestRunId: parentRunId,
+          cloudExecution: { environmentId: "env_prod", label: "Prod Cloud" },
+        };
+        const parentProjection: OrchestrationV2ThreadProjection = {
+          ...idleThreadProjection(cloudThreadShell),
+          runs: [
+            makeRun({
+              id: parentRunId,
+              threadId: parentThreadId,
+              providerInstanceId: cloudInstanceId,
+              modelSelection: { instanceId: cloudInstanceId, model: "gpt-5.4" },
+              rootNodeId: parentRootNodeId,
+              startedAt: EPOCH,
+            }),
+          ],
+        };
+        const dispatched: Array<OrchestrationV2ServerCommand> = [];
+        const scope: McpInvocationScope = {
+          environmentId: defaultEnvDescriptor.environmentId,
+          requestNamespace: "provider-session:cloud-parent",
+          thread: {
+            threadId: parentThreadId,
+            providerSessionId: "provider-session:cloud-parent",
+            providerInstanceId: cloudInstanceId,
+          },
+          client: undefined,
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        };
+
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const caps = yield* service.capabilities(scope);
+          assert.deepEqual(caps.providers[0]?.cloud, {
+            executionMode: "native_cloud",
+            supportsDefaultEnvironment: true,
+            environments: [
+              {
+                id: "env_prod",
+                name: "Prod Cloud",
+                repo: "acme/app",
+                isDefault: true,
+              },
+            ],
+          });
+
+          const listed = yield* service.listThreads(scope, { allProjects: true });
+          assert.deepEqual(listed.threads[0]?.cloudExecution, {
+            environmentId: "env_prod",
+            label: "Prod Cloud",
+          });
+
+          const detail = yield* service.readThread(scope, { threadId: parentThreadId });
+          assert.deepEqual(detail.thread.cloudExecution, {
+            environmentId: "env_prod",
+            label: "Prod Cloud",
+          });
+
+          // Reject worktree isolation on Cloud delegate_task.
+          const badWorktree = yield* service
+            .delegateTask(scope, {
+              task: "Run in Cloud",
+              isolation: "worktree",
+              mode: "async",
+              target: { cloudExecution: {} },
+            })
+            .pipe(Effect.flip);
+          assert.equal(badWorktree.code, "invalid_request");
+
+          // Valid Cloud delegate_task dispatches delegated_task.request with cloudExecution and no worktree.
+          yield* service
+            .delegateTask(scope, {
+              task: "Run in Cloud",
+              mode: "async",
+              target: { cloudExecution: { environmentId: " env_prod " } },
+            })
+            .pipe(Effect.ignore);
+          assert.equal(dispatched.length, 1);
+          assert.equal(dispatched[0]?.type, "delegated_task.request");
+          if (dispatched[0]?.type === "delegated_task.request") {
+            assert.deepEqual(dispatched[0].cloudExecution, { environmentId: "env_prod" });
+            assert.equal(dispatched[0].runtimeMode, "full-access");
+            assert.isUndefined(dispatched[0].workspaceStrategy);
+          }
+        }).pipe(
+          Effect.provide(
+            layerOrchestratorMcp({
+              providers: [cloudProvider],
+              adapterInstanceIds: [cloudInstanceId],
+              wrapProjects: (real) =>
+                ProjectService.ProjectService.of({
+                  ...real,
+                  getById: () =>
+                    Effect.succeedSome(
+                      makeProject({ id: projectId, workspaceRoot: "/tmp/cloud-app" }),
+                    ),
+                }),
+              wrapThreads: (real) =>
+                ThreadManagementService.ThreadManagementService.of({
+                  ...real,
+                  getThreadShell: () => Effect.succeed(cloudThreadShell),
+                  getThreadRecords: () => Effect.succeed(parentProjection),
+                  getProjectThreadRecords: () => Effect.succeed(parentProjection),
+                  getTimelinePage: () =>
+                    Effect.succeed({
+                      items: [],
+                      totalItems: 0,
+                      hasMore: false,
+                      hasEarlier: false,
+                      nextAfterPosition: -1,
+                      previousBeforePosition: null,
+                    }),
+                  listProjectThreads: () => Effect.succeed([cloudThreadShell]),
+                  getShellSnapshot: () =>
+                    Effect.succeed({
+                      schemaVersion: 1,
+                      snapshotSequence: 1,
+                      threads: [cloudThreadShell],
+                      archivedThreads: [],
+                    } satisfies OrchestrationV2ThreadShellSnapshot),
+                  hasReceipt: () => Effect.succeed(false),
+                  dispatch: (command) =>
+                    Effect.sync(() => {
+                      dispatched.push(command);
+                      return {
+                        sequence: 1,
+                        storedEvents: [
+                          subagentUpdatedEvent(1, {
+                            id: NodeId.make("node:child-cloud"),
+                            threadId: parentThreadId,
+                            runId: parentRunId,
+                            parentNodeId: parentRootNodeId,
+                            origin: "app_owned",
+                            createdBy: "agent",
+                            driver: ProviderDriverKind.make("codex"),
+                            providerInstanceId: cloudInstanceId,
+                            providerThreadId: null,
+                            childThreadId: ThreadId.make("thread:child-cloud"),
+                            nativeTaskRef: null,
+                            prompt: "Run in Cloud",
+                            title: "Cloud subtask",
+                            model: "gpt-5.4",
+                            modelSelection: {
+                              instanceId: cloudInstanceId,
+                              model: "gpt-5.4",
+                            },
+                            status: "running",
+                            result: null,
+                            startedAt: EPOCH,
+                            completedAt: null,
+                            updatedAt: EPOCH,
+                          }),
+                        ],
+                      };
+                    }),
+                }),
+            }).pipe(Layer.provide(layerMcpSupportBase)),
+          ),
+        );
+      }),
+  );
 });

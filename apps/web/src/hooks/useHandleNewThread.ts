@@ -21,6 +21,7 @@ import {
 } from "../composerDraftStore";
 import { hasPendingKeys } from "../components/chat/pendingKeys";
 import { newDraftId, newThreadId } from "../lib/utils";
+import { resolvePinnedCloudDefaultTarget } from "@t3tools/client-runtime/cloud-environments";
 import { orderItemsByPreferredIds } from "../components/Sidebar.logic";
 import {
   deriveLogicalProjectKeyFromSettings,
@@ -59,7 +60,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { useThreadRouteTarget } from "./useThreadRouteTarget";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
-import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
+import {
+  getDefaultProviderInstanceModel,
+  resolveProjectDefaultProviderModelSelection,
+} from "../providerInstances";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
 export const LAST_USED_PROJECT_STORAGE_KEY = "t3code:last-used-project:v1";
@@ -300,6 +304,31 @@ export function createNewThreadHandler(router: AnyRouter) {
         ? getDraftThread(currentRouteTarget.threadRef)
         : getDraftSession(currentRouteTarget.draftId)
       : null;
+    const targetProviders = environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [];
+    const draftStoreState = useComposerDraftStore.getState();
+    const pinnedCloudDefaultTarget = resolvePinnedCloudDefaultTarget({
+      pinnedCloudDefault: draftStoreState.pinnedCloudDefault ?? null,
+      providers: targetProviders,
+    });
+    const pinnedCloudModelSelection = (() => {
+      if (!pinnedCloudDefaultTarget) return null;
+      const instanceId = pinnedCloudDefaultTarget.providerInstanceId;
+      const provider = targetProviders.find((candidate) => candidate.instanceId === instanceId);
+      const sticky = draftStoreState.stickyModelSelectionByProvider?.[instanceId];
+      if (
+        sticky !== undefined &&
+        (provider === undefined ||
+          provider.models.length === 0 ||
+          provider.models.some((model) => model.slug === sticky.model))
+      ) {
+        return sticky.options && sticky.options.length > 0
+          ? { instanceId, model: sticky.model, options: [...sticky.options] }
+          : { instanceId, model: sticky.model };
+      }
+      const fallbackModel = getDefaultProviderInstanceModel(targetProviders, instanceId);
+      return fallbackModel ? { instanceId, model: fallbackModel } : null;
+    })();
+
     if (emptyStoredDraftThread) {
       return (async () => {
         const isDraftAlreadyOpen =
@@ -307,6 +336,8 @@ export function createNewThreadHandler(router: AnyRouter) {
           currentRouteTarget.draftId === emptyStoredDraftThread.draftId;
         const hasExplicitWorkspaceOption =
           hasBranchOption || hasWorktreePathOption || hasEnvModeOption || hasStartFromOriginOption;
+        const shouldApplyPinnedCloudDefault =
+          !isDraftAlreadyOpen && !hasExplicitWorkspaceOption && pinnedCloudDefaultTarget !== null;
         let workspaceContext: NewThreadWorkspaceOptions | null = null;
         let applyProjectFile: ((draftId: DraftId) => void) | null = null;
         if (hasExplicitWorkspaceOption) {
@@ -327,6 +358,12 @@ export function createNewThreadHandler(router: AnyRouter) {
             ...workspaceContext,
             ...(!isDraftAlreadyOpen ? { runtimeMode: defaultRuntimeMode } : {}),
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
+            ...(shouldApplyPinnedCloudDefault
+              ? {
+                  cloudExecution: pinnedCloudDefaultTarget.cloudExecution,
+                  cloudExecutionExplicit: false,
+                }
+              : {}),
           });
         }
         if (
@@ -334,13 +371,19 @@ export function createNewThreadHandler(router: AnyRouter) {
           !hasExplicitComposerModelSelection(getComposerDraft(emptyStoredDraftThread.draftId))
         ) {
           applyStickyState(emptyStoredDraftThread.draftId);
-          const modelSelectionOverride = resolveModelSelectionOverride(
-            emptyStoredDraftThread.draftId,
-          );
-          if (modelSelectionOverride) {
-            setModelSelection(emptyStoredDraftThread.draftId, modelSelectionOverride, {
+          if (shouldApplyPinnedCloudDefault && pinnedCloudModelSelection) {
+            setModelSelection(emptyStoredDraftThread.draftId, pinnedCloudModelSelection, {
               replaceOptions: true,
             });
+          } else {
+            const modelSelectionOverride = resolveModelSelectionOverride(
+              emptyStoredDraftThread.draftId,
+            );
+            if (modelSelectionOverride) {
+              setModelSelection(emptyStoredDraftThread.draftId, modelSelectionOverride, {
+                replaceOptions: true,
+              });
+            }
           }
         }
         // Remapping physical projects clears workspace context; preserve the branch and worktree.
@@ -353,6 +396,12 @@ export function createNewThreadHandler(router: AnyRouter) {
             ...workspaceContext,
             ...(!isDraftAlreadyOpen ? { runtimeMode: defaultRuntimeMode } : {}),
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
+            ...(shouldApplyPinnedCloudDefault
+              ? {
+                  cloudExecution: pinnedCloudDefaultTarget.cloudExecution,
+                  cloudExecutionExplicit: false,
+                }
+              : {}),
             // Also takes the group's current name.
             ...(group ? { group } : {}),
           },
@@ -414,6 +463,10 @@ export function createNewThreadHandler(router: AnyRouter) {
     const threadId = newThreadId();
     const createdAt = new Date().toISOString();
     return (async () => {
+      const hasExplicitWorkspaceOption =
+        hasBranchOption || hasWorktreePathOption || hasEnvModeOption || hasStartFromOriginOption;
+      const shouldApplyPinnedCloudDefault =
+        !hasExplicitWorkspaceOption && pinnedCloudDefaultTarget !== null;
       const defaultEnvMode = options?.envMode === undefined ? resolveDefaultEnvMode() : null;
       const initialEnvMode = options?.envMode ?? defaultEnvMode?.envMode ?? "local";
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
@@ -428,12 +481,19 @@ export function createNewThreadHandler(router: AnyRouter) {
           : {}),
         runtimeMode: defaultRuntimeMode,
         ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
+        ...(shouldApplyPinnedCloudDefault
+          ? { cloudExecution: pinnedCloudDefaultTarget.cloudExecution }
+          : {}),
         ...(group ? { group } : {}),
       });
       applyStickyState(draftId);
-      const modelSelectionOverride = resolveModelSelectionOverride(draftId);
-      if (modelSelectionOverride) {
-        setModelSelection(draftId, modelSelectionOverride, { replaceOptions: true });
+      if (shouldApplyPinnedCloudDefault && pinnedCloudModelSelection) {
+        setModelSelection(draftId, pinnedCloudModelSelection, { replaceOptions: true });
+      } else {
+        const modelSelectionOverride = resolveModelSelectionOverride(draftId);
+        if (modelSelectionOverride) {
+          setModelSelection(draftId, modelSelectionOverride, { replaceOptions: true });
+        }
       }
       seedPrompt(draftId);
       defaultEnvMode?.applyProjectFile(draftId);

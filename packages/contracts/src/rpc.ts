@@ -54,6 +54,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 import {
   EnvironmentId,
+  GitRefName,
   IsoDateTime,
   NonNegativeInt,
   ProjectId,
@@ -320,6 +321,8 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadHandoff,
   OrchestrationV2ThreadLaunchError,
+  ThreadHandoffCloudTarget,
+  ThreadHandoffGitSyncMode,
 } from "./orchestrationV2.ts";
 import {
   ProjectCreateNewInput,
@@ -1064,19 +1067,32 @@ export type ThreadHandoffProjectChoice = typeof ThreadHandoffProjectChoice.Type;
 
 const ThreadHandoffOption = Schema.Struct({
   environmentId: EnvironmentId,
+  targetKey: Schema.optionalKey(TrimmedNonEmptyString),
   label: Schema.String,
   projectId: Schema.NullOr(ProjectId),
   reason: Schema.NullOr(Schema.String),
   projectSelectionRequired: Schema.optionalKey(Schema.Boolean),
   projectChoices: Schema.optionalKey(Schema.Array(ThreadHandoffProjectChoice)),
+  cloudTarget: Schema.optionalKey(ThreadHandoffCloudTarget),
 });
 export type ThreadHandoffOption = typeof ThreadHandoffOption.Type;
+
+export const ThreadHandoffLocalGitState = Schema.Struct({
+  isRepo: Schema.Boolean,
+  branch: Schema.NullOr(Schema.String),
+  hasUncommittedChanges: Schema.Boolean,
+  aheadCount: NonNegativeInt,
+  hasUpstream: Schema.Boolean,
+});
+export type ThreadHandoffLocalGitState = typeof ThreadHandoffLocalGitState.Type;
 
 const WsThreadHandoffOptionsRpc = Rpc.make(WS_METHODS.threadHandoffOptions, {
   payload: Schema.Struct({ threadId: ThreadId }),
   success: Schema.Struct({
     options: Schema.Array(ThreadHandoffOption),
     scratch: Schema.optionalKey(Schema.Boolean),
+    localGitState: Schema.optionalKey(ThreadHandoffLocalGitState),
+    cloudBranch: Schema.optionalKey(GitRefName),
   }),
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
 });
@@ -1088,6 +1104,10 @@ const WsThreadHandoffStartRpc = Rpc.make(WS_METHODS.threadHandoffStart, {
     projectId: Schema.optional(ProjectId),
     /** The agent's request this accepts, when the move answers one. */
     turnItemId: Schema.optional(TurnItemId),
+    cloudTarget: Schema.optionalKey(ThreadHandoffCloudTarget),
+    gitSyncMode: Schema.optionalKey(ThreadHandoffGitSyncMode),
+    pullCloudBranch: Schema.optionalKey(Schema.Boolean),
+    cloudBranch: Schema.optionalKey(GitRefName),
   }),
   success: OrchestrationV2ThreadHandoff,
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),

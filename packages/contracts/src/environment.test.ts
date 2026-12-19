@@ -1,9 +1,15 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { ExecutionEnvironmentDescriptor } from "./environment.ts";
+import {
+  ExecutionEnvironmentDescriptor,
+  ThreadCloudExecution,
+  normalizeThreadCloudExecution,
+  threadCloudExecutionsEqual,
+} from "./environment.ts";
 
 const decodeDescriptor = Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor);
+const decodeCloudExecution = Schema.decodeUnknownSync(ThreadCloudExecution);
 
 const descriptor = {
   environmentId: "environment-1",
@@ -47,5 +53,32 @@ describe("ExecutionEnvironmentDescriptor", () => {
         }).capabilities.serverInstallation,
       ).toBeUndefined();
     }
+  });
+});
+
+describe("ThreadCloudExecution", () => {
+  it("normalizes and compares cloud execution targets by environmentId", () => {
+    expect(decodeCloudExecution({})).toEqual({});
+    expect(decodeCloudExecution({ environmentId: "env_prod", label: "Prod" })).toEqual({
+      environmentId: "env_prod",
+      label: "Prod",
+    });
+    expect(normalizeThreadCloudExecution(null)).toBeUndefined();
+    expect(normalizeThreadCloudExecution({ environmentId: "  ", label: "  " })).toEqual({});
+    expect(normalizeThreadCloudExecution({ environmentId: " env_1 ", label: " Prod " })).toEqual({
+      environmentId: "env_1",
+      label: "Prod",
+    });
+    expect(threadCloudExecutionsEqual(undefined, null)).toBe(true);
+    expect(threadCloudExecutionsEqual({}, undefined)).toBe(false);
+    expect(
+      threadCloudExecutionsEqual(
+        { environmentId: "env_1", label: "A" },
+        { environmentId: " env_1 ", label: "B" },
+      ),
+    ).toBe(true);
+    expect(threadCloudExecutionsEqual({ environmentId: "env_1" }, { environmentId: "env_2" })).toBe(
+      false,
+    );
   });
 });

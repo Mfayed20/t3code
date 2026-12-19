@@ -103,6 +103,7 @@ export interface ContextHandoffServiceV2Shape {
     readonly toProviderInstanceId: ProviderInstanceId;
     readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
     readonly parentItems: ReadonlyArray<string | OrchestrationV2TurnItem>;
+    readonly cloudExecution?: boolean | undefined;
     readonly createdAt: DateTime.Utc;
   }) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffServiceV2Error>;
 }
@@ -331,12 +332,16 @@ export const readSideChatDigest = Effect.fn("orchestrationV2.contextHandoff.read
 export function makeSideChatContext(input: {
   readonly parentThreadId: ThreadId;
   readonly digest: ReadonlyArray<string | OrchestrationV2TurnItem>;
+  readonly cloudExecution?: boolean | undefined;
 }): string {
-  const framing =
-    "You are in a side chat beside the main thread. The main thread may still be running in the same worktree. Answer the user's questions; do not continue or redo the main thread's task.";
+  const framing = input.cloudExecution
+    ? "You are in a Cloud side chat beside the main thread. Answer the user's questions using the provided context; do not continue or redo the main thread's task."
+    : "You are in a side chat beside the main thread. The main thread may still be running in the same worktree. Answer the user's questions; do not continue or redo the main thread's task.";
   const header = "Main thread activity since this side chat's starting point:";
   const truncated = "- Earlier items truncated.";
-  const footer = `Use t3_thread_read on thread ${input.parentThreadId} to see the main thread's live state.`;
+  const footer = input.cloudExecution
+    ? "Local T3 MCP tools are unavailable in Cloud execution; rely on the activity summarized above and ask the user if you need fresher main-thread details."
+    : `Use t3_thread_read on thread ${input.parentThreadId} to see the main thread's live state.`;
   const kept: Array<string> = [];
   let omitted = false;
   // The cap covers the whole block, so the fixed lines are reserved before any digest line.
@@ -730,6 +735,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         summaryText: makeSideChatContext({
           parentThreadId: input.parentThreadId,
           digest: input.parentItems,
+          ...(input.cloudExecution === undefined ? {} : { cloudExecution: input.cloudExecution }),
         }),
         createdByProviderInstanceId: null,
         createdAt: input.createdAt,

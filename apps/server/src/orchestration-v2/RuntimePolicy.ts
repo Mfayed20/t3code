@@ -151,10 +151,15 @@ export const layerFromProjectStore: Layer.Layer<
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
-        yield* refuseAboveCeiling(managedPolicy, input.thread);
+        const isCloud = input.thread.cloudExecution !== undefined;
+        yield* refuseAboveCeiling(
+          managedPolicy,
+          isCloud ? { ...input.thread, runtimeMode: "full-access" } : input.thread,
+        );
         const instance = yield* providerInstances.getInstance(input.modelSelection.instanceId);
-        const supportedRuntimeModes =
-          instance === undefined
+        const supportedRuntimeModes = isCloud
+          ? (["full-access"] as const)
+          : instance === undefined
             ? undefined
             : (yield* instance.snapshot.getSnapshot).supportedRuntimeModes;
         const cwd =
@@ -183,10 +188,15 @@ export const layerFromProjectStore: Layer.Layer<
             ),
           ));
         const policy = {
-          runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
+          runtimeMode: isCloud
+            ? ("full-access" as const)
+            : providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
+          ...(input.thread.cloudExecution === undefined
+            ? {}
+            : { cloudExecution: input.thread.cloudExecution }),
         };
         if (input.includeWorkspace === false)
           return ProviderAdapter.ProviderAdapterRuntimePolicy.make(policy);

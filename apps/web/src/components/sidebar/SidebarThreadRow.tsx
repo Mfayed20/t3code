@@ -1,7 +1,9 @@
+import { formatCloudExecutionLabel } from "@t3tools/client-runtime/cloud-environments";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
+import { formatWebCloudProviderLabel } from "../chat/useCloudExecution";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
@@ -323,6 +325,21 @@ export function SidebarProviderStack(props: {
   );
 }
 
+function resolveSidebarThreadCloudLabel(
+  thread: SidebarThreadSummary,
+  providerEntry: SidebarProviderEntry | null,
+  resolve: MessageResolver,
+): string | null {
+  if (thread.cloudExecution == null) return null;
+  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+  const providerLabel = formatWebCloudProviderLabel(
+    providerEntry?.driverKind ?? modelInstanceId,
+    providerEntry?.displayName,
+    resolve,
+  );
+  return formatCloudExecutionLabel(providerLabel, thread.cloudExecution);
+}
+
 function SidebarThreadTooltip({
   thread,
   project,
@@ -365,6 +382,7 @@ function SidebarThreadTooltip({
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
   const gt = useGT();
   const m = useMessages();
+  const cloudLabel = resolveSidebarThreadCloudLabel(thread, providerEntry, m);
   return (
     <>
       <ThreadHoverCard
@@ -398,7 +416,17 @@ function SidebarThreadTooltip({
             </div>
           </div>
         ) : null}
-        {environmentLabel ? (
+        {cloudLabel ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <EnvironmentMachineIcon
+              kind="cloud"
+              className="size-3 shrink-0 stroke-muted-foreground"
+            />
+            <div className="min-w-0 truncate text-foreground/75" dir={textDirection(cloudLabel)}>
+              {cloudLabel}
+            </div>
+          </div>
+        ) : environmentLabel ? (
           <div className="flex min-w-0 items-center gap-2">
             <EnvironmentMachineIcon
               kind={environmentMachine}
@@ -1550,10 +1578,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
 
+  const cloudLabel = resolveSidebarThreadCloudLabel(thread, providerEntry, messages);
+  const effectiveEnvironmentLabel = cloudLabel ?? props.environmentLabel;
+  const effectiveEnvironmentMachine: EnvironmentMachineKind =
+    cloudLabel !== null ? "cloud" : props.environmentMachine;
   const environmentIcon = (
     <EnvironmentMachineIcon
       aria-hidden
-      kind={props.environmentMachine}
+      kind={effectiveEnvironmentMachine}
       className="size-3.5 shrink-0 text-icon-muted"
     />
   );
@@ -1572,17 +1604,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     />
   ) : null;
   const compactEnvironment =
-    props.environmentLabel === null ? null : (
+    effectiveEnvironmentLabel === null ? null : (
       <SharedTooltipTrigger
         render={
           <span
             role="img"
-            aria-label={props.environmentLabel}
+            aria-label={effectiveEnvironmentLabel}
             className="inline-flex shrink-0 items-center"
           />
         }
         side="top"
-        label={props.environmentLabel}
+        label={effectiveEnvironmentLabel}
       >
         {environmentIcon}
       </SharedTooltipTrigger>
@@ -1664,7 +1696,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         ) : null;
       case "environment":
-        if (props.environmentLabel === null) return null;
+        if (effectiveEnvironmentLabel === null) return null;
         return token.form === "compact" ? (
           compactEnvironment
         ) : (
@@ -1675,8 +1707,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
           >
             {environmentIcon}
-            <span className="min-w-0 truncate" dir={textDirection(props.environmentLabel)}>
-              {props.environmentLabel}
+            <span className="min-w-0 truncate" dir={textDirection(effectiveEnvironmentLabel)}>
+              {effectiveEnvironmentLabel}
             </span>
           </span>
         );
@@ -2010,6 +2042,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : multiline ? (
               titleLineItems
             ) : null}
+            {!multiline && cloudLabel !== null ? compactEnvironment : null}
             {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
@@ -2236,6 +2269,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   label for the wider row controls. */}
               {pinIndicator}
               {hostPressureIcon}
+              {!shows("environment") && cloudLabel !== null ? compactEnvironment : null}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
             {sortable?.isDragging ? (
@@ -2448,6 +2482,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   const modelLabel = selectedModel
     ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
     : thread.modelSelection.model;
+  const cloudLabel = resolveSidebarThreadCloudLabel(thread, providerEntry, messages);
   const runningTerminalIds = useThreadRunningTerminalIds({
     environmentId: thread.environmentId,
     threadId: thread.id,
@@ -2564,6 +2599,25 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                 <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
               ) : null}
             </span>
+            {cloudLabel !== null ? (
+              <SharedTooltipTrigger
+                render={
+                  <span
+                    role="img"
+                    aria-label={cloudLabel}
+                    className="inline-flex shrink-0 items-center"
+                  />
+                }
+                side="top"
+                label={cloudLabel}
+              >
+                <EnvironmentMachineIcon
+                  aria-hidden
+                  kind="cloud"
+                  className="size-3.5 shrink-0 text-icon-muted"
+                />
+              </SharedTooltipTrigger>
+            ) : null}
             <span id={`${props.resultId}-pr`} className="contents">
               <ThreadSearchPullRequestNumber
                 thread={thread}

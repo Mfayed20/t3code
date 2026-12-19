@@ -1,11 +1,13 @@
-import type {
-  ModelSelection,
-  OrchestrationV2ModelSwitch,
-  OrchestrationV2Run,
-  OrchestrationV2TurnItem,
-  ProviderInstanceId,
-  ServerProvider,
-  ServerProviderModel,
+import {
+  type ModelSelection,
+  type OrchestrationV2ModelSwitch,
+  type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderModel,
+  type ThreadCloudExecution,
+  threadCloudExecutionsEqual,
 } from "@t3tools/contracts";
 import {
   DEFAULT_VARIANT_CHOICE_ID,
@@ -22,7 +24,18 @@ export type HandoffTimelineRun = Pick<
   "id" | "ordinal" | "providerInstanceId" | "modelSelection"
 >;
 
-export type HandoffEndpoints = ReturnType<typeof resolveHandoffEndpoints>;
+export interface HandoffEndpoints {
+  readonly from: ReadonlyArray<{
+    readonly instanceId: ProviderInstanceId;
+    readonly model?: string | undefined;
+  }>;
+  readonly to: {
+    readonly instanceId: ProviderInstanceId;
+    readonly model?: string | undefined;
+  };
+  readonly fromCloudExecution?: ThreadCloudExecution | null | undefined;
+  readonly toCloudExecution?: ThreadCloudExecution | null | undefined;
+}
 
 export function resolvePendingHandoff(
   projection: Pick<ThreadStructure, "runs" | "visibleTurnItems"> | null | undefined,
@@ -30,6 +43,10 @@ export function resolvePendingHandoff(
   providers: ReadonlyArray<ServerProvider>,
   // `/clear` armed a fresh session for the next message.
   freshSession = false,
+  cloudSwitch?: {
+    readonly from: ThreadCloudExecution | null;
+    readonly to: ThreadCloudExecution | null;
+  } | null,
 ): HandoffEndpoints | null {
   // A thread with an empty timeline has nothing to hand off. Any loaded row
   // counts: paging can leave a window of only tool rows.
@@ -61,12 +78,22 @@ export function resolvePendingHandoff(
   if (from === undefined || selection == null) return null;
   const source = providers.find((provider) => provider.instanceId === from.instanceId);
   const target = providers.find((provider) => provider.instanceId === selection.instanceId);
-  const needsHandoff =
+  const needsProviderHandoff =
     from.instanceId !== selection.instanceId &&
     (source?.continuation?.groupKey === undefined ||
       source.driver !== target?.driver ||
       source.continuation.groupKey !== target.continuation?.groupKey);
-  return needsHandoff ? { from: [from], to: selection } : null;
+  const cloudChanged =
+    cloudSwitch != null && !threadCloudExecutionsEqual(cloudSwitch.from, cloudSwitch.to);
+  if (!needsProviderHandoff && !cloudChanged) return null;
+  return {
+    from: [from],
+    to: selection,
+    ...(cloudSwitch != null &&
+    (cloudChanged || cloudSwitch.from !== null || cloudSwitch.to !== null)
+      ? { fromCloudExecution: cloudSwitch.from, toCloudExecution: cloudSwitch.to }
+      : {}),
+  };
 }
 
 export function resolveHandoffEndpoints(

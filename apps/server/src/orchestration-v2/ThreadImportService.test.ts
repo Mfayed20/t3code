@@ -186,3 +186,42 @@ it.effect("a continuation failure still confirms the imported thread", () =>
     }).pipe(Effect.provide(layerFor(dispatched, true)));
   }),
 );
+
+it.effect(
+  "Cloud imports preserve remote branch, persist cloudHandoffOrigin, and normalize runtimeMode to full-access",
+  () =>
+    Effect.gen(function* () {
+      const dispatched = yield* Ref.make<ReadonlyArray<CommandId>>([]);
+      yield* Effect.gen(function* () {
+        const imports = yield* ThreadImportService.ThreadImportService;
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+
+        const cloudHandoffOrigin = {
+          sourceThreadId: source.threadId,
+          skippedLocalGitSync: true,
+          sourceCwd: "/tmp/local-worktree",
+          sourceBranch: "feat/local-work",
+        };
+        const imported = yield* imports.importThread({
+          ...request,
+          source: { ...source, handoffId: "handoff-cloud" },
+          runtimeMode: "approval-required",
+          branch: "feat/remote-branch",
+          worktreePath: "/tmp/should-be-cleared",
+          cloudExecution: { environmentId: "env_cloud_1", label: "Cloud Env" },
+          cloudHandoffOrigin,
+        });
+        assert.isTrue(imported.created);
+        assert.isNotNull(imported.runId);
+        const projection = yield* projections.getThreadProjection(imported.threadId);
+        assert.equal(projection.thread.runtimeMode, "full-access");
+        assert.equal(projection.thread.branch, "feat/remote-branch");
+        assert.isNull(projection.thread.worktreePath);
+        assert.deepEqual(projection.thread.cloudExecution, {
+          environmentId: "env_cloud_1",
+          label: "Cloud Env",
+        });
+        assert.deepEqual(projection.thread.cloudHandoffOrigin, cloudHandoffOrigin);
+      }).pipe(Effect.provide(layerFor(dispatched)));
+    }),
+);

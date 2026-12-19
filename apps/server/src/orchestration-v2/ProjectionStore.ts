@@ -457,6 +457,10 @@ export interface ProjectionCheckpointCaptureContext {
   readonly preservedCheckpointOrdinals: ReadonlyArray<number>;
   /** Side chats share their parent's worktree and never snapshot it. */
   readonly sideChat: boolean;
+  /** Cloud threads run remotely and never snapshot local host filesystems. */
+  readonly cloudExecution?: boolean;
+  /** Provider session capability flag; false skips local git filesystem snapshots. */
+  readonly appCanCheckpointFilesystem?: boolean;
   /** What resolves the tracked folders the thread reaches. */
   readonly thread: Pick<OrchestrationV2AppThread, "projectId" | "worktreePath"> | undefined;
   /** Every repository scope the thread has recorded so far. */
@@ -2496,6 +2500,12 @@ export function threadShellFromProjection(
     ...(projection.thread.toolOverrides === undefined
       ? {}
       : { toolOverrides: projection.thread.toolOverrides }),
+    ...(projection.thread.cloudExecution === undefined
+      ? {}
+      : { cloudExecution: projection.thread.cloudExecution }),
+    ...(projection.thread.cloudHandoffOrigin === undefined
+      ? {}
+      : { cloudHandoffOrigin: projection.thread.cloudHandoffOrigin }),
     lastVisitedAt: projection.thread.lastVisitedAt,
     opens: projection.thread.opens ?? null,
     titleRegeneration: projection.thread.titleRegeneration ?? null,
@@ -2779,6 +2789,12 @@ function shellFromState(input: {
     ...(input.state.thread.toolOverrides === undefined
       ? {}
       : { toolOverrides: input.state.thread.toolOverrides }),
+    ...(input.state.thread.cloudExecution === undefined
+      ? {}
+      : { cloudExecution: input.state.thread.cloudExecution }),
+    ...(input.state.thread.cloudHandoffOrigin === undefined
+      ? {}
+      : { cloudHandoffOrigin: input.state.thread.cloudHandoffOrigin }),
     lastVisitedAt: input.state.thread.lastVisitedAt,
     opens: input.state.thread.opens ?? null,
     titleRegeneration: input.state.thread.titleRegeneration ?? null,
@@ -8490,10 +8506,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           Effect.gen(function* () {
             const threadRows = yield* sql<{
               readonly side_chat: number | null;
+              readonly cloud_execution: string | null;
               readonly project_id: ProjectId;
               readonly worktree_path: string | null;
             }>`
           SELECT json_extract(payload_json, '$.lineage.sideChat') AS side_chat,
+            json_extract(payload_json, '$.cloudExecution') AS cloud_execution,
             json_extract(payload_json, '$.projectId') AS project_id,
             json_extract(payload_json, '$.worktreePath') AS worktree_path
           FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId} LIMIT 1`;
@@ -8544,6 +8562,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE thread_id = ${threadId} AND kind = 'manual')
               AND ${preservedCheckpoint}`,
             ]);
+            const providerThread =
+              providerRows[0] === undefined
+                ? undefined
+                : yield* decodeProviderThreadPayload(providerRows[0].payload_json);
+            const sessionCapabilityRows =
+              providerThread?.providerSessionId == null
+                ? []
+                : yield* sql<{ readonly can_checkpoint: number | null }>`
+                  SELECT json_extract(payload_json, '$.capabilities.checkpointing.appCanCheckpointFilesystem') AS can_checkpoint
+                  FROM orchestration_v2_projection_provider_sessions
+                  WHERE provider_session_id = ${providerThread.providerSessionId}
+                  LIMIT 1`;
+            const appCanCheckpointFilesystem = sessionCapabilityRows[0]?.can_checkpoint !== 0;
             return {
               run,
               rootNode:
@@ -8554,12 +8585,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 scopeRows[0] === undefined
                   ? undefined
                   : yield* decodeCheckpointScopePayload(scopeRows[0].payload_json),
-              providerThread:
-                providerRows[0] === undefined
-                  ? undefined
-                  : yield* decodeProviderThreadPayload(providerRows[0].payload_json),
+              providerThread,
               preservedCheckpointOrdinals: preservedRows.map(({ ordinal }) => ordinal),
               sideChat: threadRows[0].side_chat === 1,
+              cloudExecution: threadRows[0].cloud_execution !== null,
+              appCanCheckpointFilesystem,
               thread: {
                 projectId: threadRows[0].project_id,
                 worktreePath: threadRows[0].worktree_path,

@@ -94,7 +94,9 @@ const modelSelection = { instanceId, model: "gpt-5.4" };
 type LaunchedWith = Pick<
   ThreadLaunch.ThreadLaunchInput,
   "modelSelection" | "runtimeMode" | "interactionMode"
->;
+> & {
+  readonly cloudExecution?: ThreadLaunch.ThreadLaunchInput["cloudExecution"];
+};
 
 /** The thread the box launches for the task, which the test finishes. */
 interface TimelineEntry {
@@ -702,6 +704,9 @@ const boxToolkitLayer = (thread: BoxThread) => {
                     modelSelection: input.modelSelection,
                     runtimeMode: input.runtimeMode,
                     interactionMode: input.interactionMode,
+                    ...(input.cloudExecution === undefined
+                      ? {}
+                      : { cloudExecution: input.cloudExecution }),
                   }),
                 ),
                 Effect.andThen(Effect.flatten(Ref.get(thread.afterLaunch))),
@@ -820,6 +825,15 @@ const boxClaude: ServerProvider = {
   models: [
     { slug: "claude-sonnet-4-6", name: "Claude Sonnet", isCustom: false, capabilities: null },
   ],
+  cloudCapabilities: {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "environment_id",
+    supportsDefaultEnvironment: true,
+    supportsCancel: false,
+    supportsLiveSessionUrl: true,
+    requiresExplicitEnvironment: false,
+  },
   slashCommands: [],
   skills: [],
 };
@@ -2628,4 +2642,71 @@ it.effect("a task cancelled while the box is unreachable is stopped there after 
       expect(yield* taskResult(after, delegated.taskId)).toMatchObject({ status: "cancelled" });
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "delegates Cloud tasks to a linked environment with full-access, non-worktree, and older-peer hint checks",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const b = yield* serveBox(thread);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const a = yield* makeLaptop(database, offers);
+        yield* linkTo(a.links, b, "auto");
+        yield* seedParent(a);
+
+        // Rejects worktree isolation for Cloud delegation.
+        const badWorktree = yield* a.call("delegate_task", {
+          task: "Run in Cloud",
+          isolation: "worktree",
+          mode: "async",
+          target: {
+            environmentId: box.environmentId,
+            providerInstanceId: boxClaude.instanceId,
+            model: "claude-sonnet-4-6",
+            cloudExecution: {},
+          },
+        });
+        expect(badWorktree.isError).toBe(true);
+        expect(JSON.stringify(badWorktree.content)).toContain("worktree");
+
+        // Rejects non-full-access link before forwarding.
+        const narrowLink = yield* a.call("delegate_task", {
+          task: "Run in Cloud",
+          mode: "async",
+          target: {
+            environmentId: box.environmentId,
+            providerInstanceId: boxClaude.instanceId,
+            model: "claude-sonnet-4-6",
+            cloudExecution: {},
+          },
+        });
+        expect(narrowLink.isError).toBe(true);
+        expect(JSON.stringify(narrowLink.content)).toContain("full-access");
+        expect(yield* Ref.get(thread.launched)).toBeNull();
+
+        // Full-access link succeeds and forwards normalized cloudExecution without worktree strategy.
+        yield* a.links.unlink(box.environmentId);
+        yield* linkTo(a.links, b, "full-access");
+        const delegated = yield* a.call("delegate_task", {
+          task: "Run in Cloud",
+          mode: "async",
+          target: {
+            environmentId: box.environmentId,
+            providerInstanceId: boxClaude.instanceId,
+            model: "claude-sonnet-4-6",
+            cloudExecution: { environmentId: " env_box_1 ", label: " Box Cloud " },
+          },
+        });
+        expect(delegated.isError).toBe(false);
+        expect(yield* Ref.get(thread.launchedWith)).toMatchObject({
+          runtimeMode: "full-access",
+          cloudExecution: { environmentId: "env_box_1", label: "Box Cloud" },
+        });
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

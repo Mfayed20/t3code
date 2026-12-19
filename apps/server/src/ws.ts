@@ -3768,12 +3768,16 @@ const layerWsRpc = (
                           ? DateTime.formatIso(yield* DateTime.now)
                           : undefined;
                       const workspaceStrategy =
-                        yield* threadLaunch.resolveClientWorkspaceStrategy(input);
-                      yield* threadLaunch.checkWorktreeBase({
-                        commandId: input.commandId,
-                        projectId: input.projectId,
-                        workspaceStrategy,
-                      });
+                        input.cloudExecution !== undefined
+                          ? ({ type: "root" } as const)
+                          : yield* threadLaunch.resolveClientWorkspaceStrategy(input);
+                      if (input.cloudExecution === undefined) {
+                        yield* threadLaunch.checkWorktreeBase({
+                          commandId: input.commandId,
+                          projectId: input.projectId,
+                          workspaceStrategy,
+                        });
+                      }
                       return yield* ThreadMessageIntake.launchThread({
                         ...(projectCheckStartedAt && { projectCheckStartedAt }),
                         commandId: input.commandId,
@@ -3790,6 +3794,9 @@ const layerWsRpc = (
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
                         workspaceStrategy,
+                        ...(input.cloudExecution === undefined
+                          ? {}
+                          : { cloudExecution: input.cloudExecution }),
                         ...(input.group === undefined ? {} : { group: input.group }),
                         ...(input.initialMessage === undefined
                           ? {}
@@ -4328,13 +4335,15 @@ const layerWsRpc = (
                 { concurrency: "unbounded", discard: true },
               );
             }
-            return listAgentTools({
+            const tools = listAgentTools({
               settings: yield* serverSettings.getSettings,
               projectId,
               overrides: thread?.toolOverrides,
               providers: yield* providerRegistry.getProviders,
               cwd,
             });
+            // Local skills hydrate transparently in Cloud sessions; local T3 MCP servers do not.
+            return thread?.cloudExecution !== undefined ? { ...tools, mcpServers: [] } : tools;
           }),
           [WS_METHODS.threadHandoffOptions]: ({ threadId }) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": threadId }).pipe(

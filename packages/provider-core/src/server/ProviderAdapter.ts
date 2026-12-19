@@ -38,6 +38,7 @@ import {
   RunAttemptId,
   RunId,
   type ServerProviderAuth,
+  ThreadCloudExecution,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -71,6 +72,7 @@ export const ProviderAdapterRuntimePolicy = Schema.Struct({
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   cwd: Schema.NullOr(Schema.String),
+  cloudExecution: Schema.optional(ThreadCloudExecution),
   approvalPolicy: Schema.optional(Schema.Unknown),
   sandboxPolicy: Schema.optional(Schema.Unknown),
   /**
@@ -1070,6 +1072,10 @@ export interface ViewedIdlePolicy {
   readonly invalidated: Effect.Effect<void>;
 }
 
+export interface ProviderAdapterGetCapabilitiesOptions {
+  readonly cloudExecution?: ThreadCloudExecution | undefined;
+}
+
 export class ProviderAdapter extends Context.Service<
   ProviderAdapter,
   {
@@ -1096,10 +1102,9 @@ export class ProviderAdapter extends Context.Service<
     readonly preload?: Effect.Effect<void>;
     /** Captured before opening each shared runtime. */
     readonly viewedIdlePolicy?: () => ViewedIdlePolicy;
-    readonly getCapabilities: () => Effect.Effect<
-      OrchestrationV2ProviderCapabilities,
-      ProviderAdapterError
-    >;
+    readonly getCapabilities: (
+      options?: ProviderAdapterGetCapabilitiesOptions,
+    ) => Effect.Effect<OrchestrationV2ProviderCapabilities, ProviderAdapterError>;
     readonly planSelectionTransition: (
       input: ProviderSelectionTransitionInput,
     ) => Effect.Effect<ProviderSelectionTransitionPlan, ProviderAdapterError>;

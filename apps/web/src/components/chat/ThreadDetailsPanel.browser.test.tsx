@@ -8,7 +8,7 @@ import {
   type AuthSessionState,
   type ScopedThreadRef,
   ThreadIssueLink,
-  type ThreadPullRequestLink,
+  ThreadPullRequestLink,
   type VcsRef,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -18,6 +18,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 const decodeIssueLink = Schema.decodeUnknownSync(ThreadIssueLink);
+const decodePullRequestLink = Schema.decodeUnknownSync(ThreadPullRequestLink);
 const SCRATCH_ROOT = "/home/user/.t3/scratch";
 
 const state = vi.hoisted(() => ({
@@ -298,6 +299,9 @@ function Panel({
   forceNewWorktree = false,
   onMachines = false,
   withScripts = false,
+  cloudExecution,
+  cloudSessionUrl,
+  cloudNativeSessionUrl,
 }: {
   fixture: ReturnType<typeof setup>;
   draftId?: DraftId;
@@ -309,6 +313,9 @@ function Panel({
   forceNewWorktree?: boolean;
   onMachines?: boolean;
   withScripts?: boolean;
+  cloudExecution?: { readonly environmentId?: string; readonly label?: string } | null;
+  cloudSessionUrl?: string | null;
+  cloudNativeSessionUrl?: string | null;
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
@@ -357,6 +364,9 @@ function Panel({
           envLocked={draftEnvMode === undefined}
           availableEnvironments={onMachines ? machines : []}
           {...(onMachines ? { onEnvironmentChange: noop } : {})}
+          {...(cloudExecution !== undefined ? { cloudExecution } : {})}
+          {...(cloudSessionUrl !== undefined ? { cloudSessionUrl } : {})}
+          {...(cloudNativeSessionUrl !== undefined ? { cloudNativeSessionUrl } : {})}
           onEnvModeChange={noop}
           envMode={draftEnvMode ?? "local"}
           startFromOrigin={false}
@@ -469,4 +479,104 @@ it("lists a linked issue when the project root is not a repository", async () =>
   await expect
     .element(page.getByRole("link", { name: "Issue PROJ-7: Linked from a plain folder" }))
     .toBeInTheDocument();
+});
+
+it("renders linked pull requests and linked issues on Cloud threads", async () => {
+  using fixture = setup({
+    workspaceRoot: "/work/repo",
+    folder: "/work/repo",
+    pullRequests: [
+      decodePullRequestLink({
+        host: "github.com",
+        repository: "pingdotgg/t3code",
+        number: 42,
+        url: "https://github.com/pingdotgg/t3code/pull/42",
+        source: "manual",
+        linkedAt: "2026-12-10T00:00:00.000Z",
+        snapshot: {
+          state: "open",
+          title: "Cloud PR",
+          headBranch: "feat/cloud-sessions",
+          baseBranch: "main",
+          isDraft: false,
+          updatedAt: "2026-12-10T00:00:00.000Z",
+          syncedAt: "2026-12-10T00:00:00.000Z",
+        },
+        stack: null,
+      }),
+    ],
+    issues: [
+      decodeIssueLink({
+        tracker: "jira",
+        host: "example.atlassian.net",
+        scope: "PROJ",
+        key: "PROJ-9",
+        projectId: "project",
+        url: "https://example.atlassian.net/browse/PROJ-9",
+        source: "agent",
+        linkedAt: "2026-12-10T00:00:00.000Z",
+        displayKey: "PROJ-9",
+        title: "Cloud linked issue",
+      }),
+    ],
+  });
+
+  await using _screen = await render(
+    <Panel
+      fixture={fixture}
+      isGitRepo
+      cloudExecution={{ environmentId: "env_1", label: "t3code" }}
+    />,
+  );
+
+  await expect
+    .element(page.getByRole("button", { name: "Pull request #42, open: Cloud PR" }))
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByRole("link", { name: "Issue PROJ-9: Cloud linked issue" }))
+    .toBeInTheDocument();
+});
+
+it("renders an Open in Cloud external link with credential redaction and rejects unsafe URLs", async () => {
+  using fixture = setup({
+    workspaceRoot: "/work/repo",
+    folder: "/work/repo",
+  });
+
+  await using screen = await render(
+    <Panel
+      fixture={fixture}
+      isGitRepo
+      cloudExecution={{ environmentId: "env_1", label: "t3code" }}
+      cloudSessionUrl="https://user:secret@claude.ai/code/session_42"
+    />,
+  );
+
+  const cloudLink = page.getByRole("link", { name: "Open in Cloud" });
+  await expect.element(cloudLink).toBeVisible();
+  await expect.element(cloudLink).toHaveAttribute("href", "https://claude.ai/code/session_42");
+  await expect.element(cloudLink).toHaveAttribute("target", "_blank");
+  await expect.element(cloudLink).toHaveAttribute("rel", "noopener noreferrer");
+
+  await screen.rerender(
+    <Panel
+      fixture={fixture}
+      isGitRepo
+      cloudExecution={{ environmentId: "env_1", label: "t3code" }}
+      cloudNativeSessionUrl="https://token@claude.ai/code/session_99"
+    />,
+  );
+  await expect
+    .element(page.getByRole("link", { name: "Open in Cloud" }))
+    .toHaveAttribute("href", "https://claude.ai/code/session_99");
+
+  await screen.rerender(
+    <Panel
+      fixture={fixture}
+      isGitRepo
+      cloudExecution={{ environmentId: "env_1", label: "t3code" }}
+      cloudSessionUrl="javascript:alert(1)"
+    />,
+  );
+  await expect.element(page.getByRole("link", { name: "Open in Cloud" })).not.toBeInTheDocument();
 });

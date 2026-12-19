@@ -116,11 +116,14 @@ const make = Effect.gen(function* () {
       input.bundle !== undefined ||
       input.worktreePath !== undefined ||
       input.branch !== undefined ||
-      input.subagentBranches !== undefined
+      input.subagentBranches !== undefined ||
+      input.cloudExecution !== undefined ||
+      input.pullCloudBranch === true
     ) {
       return yield* new OrchestratorMcpFailure({
         code: "invalid_request",
-        message: "A No project move picks its own folder and cannot include a Git checkout.",
+        message:
+          "A No project move picks its own folder and cannot include a Git checkout or Cloud execution.",
       });
     }
     const folders = yield* ManagedProjectFolders.ManagedProjectFolders;

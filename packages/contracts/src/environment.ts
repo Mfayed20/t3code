@@ -62,6 +62,30 @@ export const ExecutionEnvironmentPlatform = Schema.Struct({
 export const ThreadEnvMode = Schema.Literals(["local", "worktree"]);
 export type ThreadEnvMode = typeof ThreadEnvMode.Type;
 
+export const ThreadCloudExecution = Schema.Struct({
+  environmentId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
+  label: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(80))),
+});
+export type ThreadCloudExecution = typeof ThreadCloudExecution.Type;
+
+export function normalizeThreadCloudExecution(
+  value: ThreadCloudExecution | null | undefined,
+): ThreadCloudExecution | undefined {
+  if (value == null) return undefined;
+  const environmentId = value.environmentId?.trim();
+  const label = value.label?.trim();
+  return { ...(environmentId ? { environmentId } : {}), ...(label ? { label } : {}) };
+}
+
+export function threadCloudExecutionsEqual(
+  left: ThreadCloudExecution | null | undefined,
+  right: ThreadCloudExecution | null | undefined,
+): boolean {
+  const a = normalizeThreadCloudExecution(left);
+  const b = normalizeThreadCloudExecution(right);
+  return a === undefined || b === undefined ? a === b : a.environmentId === b.environmentId;
+}
+
 export const WorktreeSubmodules = Schema.Literals(["recursive", "top-level", "none"]);
 export type WorktreeSubmodules = typeof WorktreeSubmodules.Type;
 export type ExecutionEnvironmentPlatform = typeof ExecutionEnvironmentPlatform.Type;

@@ -272,18 +272,19 @@ export const threadCanMoveNow = (
 export const defaultHandoffTarget = <
   Option extends {
     readonly environmentId: EnvironmentId;
+    readonly targetKey?: string;
     readonly reason: string | null;
     readonly projectSelectionRequired?: boolean;
   },
 >(
   options: ReadonlyArray<Option>,
-  preferred: EnvironmentId | null | undefined,
+  preferred: string | null | undefined,
 ): Option | undefined => {
   const movable = options.filter(
     (option) => option.reason === null || option.projectSelectionRequired,
   );
   return (
-    movable.find((option) => option.environmentId === preferred) ??
+    movable.find((option) => (option.targetKey ?? option.environmentId) === preferred) ??
     (movable.length === 1 ? movable[0] : undefined)
   );
 };

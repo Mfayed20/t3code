@@ -5,6 +5,7 @@ import { create } from "zustand";
 
 import { isElectron } from "./env";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
+import { buildThreadRouteParams } from "./threadRoutes";
 
 export interface ThreadPopout {
   readonly key: string;
@@ -46,6 +47,14 @@ export interface ThreadPopoutCitation {
 }
 
 export const threadPopoutsSupported = isElectron;
+
+/** Opens the thread in a new browser tab. Returns false when blocked by the browser. */
+export function openThreadInNewTab(threadRef: ScopedThreadRef): boolean {
+  const { environmentId, threadId } = buildThreadRouteParams(threadRef);
+  const path = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
+  const url = new URL(path, window.location.origin).href;
+  return window.open(url, "_blank", "noopener,noreferrer") !== null;
+}
 
 // `window.open` reuses a window that has the same name, and a closing window keeps its name for a
 // moment. A fresh name for each pop-out always makes a new window.

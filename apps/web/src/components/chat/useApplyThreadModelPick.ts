@@ -7,10 +7,15 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import * as Option from "effect/Option";
 import { useContext } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
-import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
@@ -32,6 +37,24 @@ export function useApplyThreadModelPick() {
     // Another instance replaces the live session, which may hold an open question; that pick
     // still waits for a sent message.
     if (pick.instanceId !== thread.modelSelection.instanceId) return;
+    if (pick.model !== thread.modelSelection.model && thread.runtime !== null) {
+      const detail = Option.getOrNull(
+        registry.get(environmentThreadDetails.stateAtom(target)).data,
+      );
+      const activeProviderThread = detail?.providerThreads.find(
+        (candidate) => candidate.id === detail.thread.activeProviderThreadId,
+      );
+      const activeSession = activeProviderThread?.providerSessionId
+        ? detail?.providerSessions.find(
+            (session) => session.id === activeProviderThread.providerSessionId,
+          )
+        : detail?.providerSessions.findLast(
+            (session) => session.providerInstanceId === thread.modelSelection.instanceId,
+          );
+      if (activeSession?.capabilities?.sessions.supportsModelSwitchInSession === false) {
+        return;
+      }
+    }
     const result = await setModelSelection({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, modelSelection: pick },

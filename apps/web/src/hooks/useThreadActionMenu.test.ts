@@ -261,3 +261,13 @@ describe("thread menu snooze", () => {
     expect(state.effects).toEqual(["snoozeThread"]);
   });
 });
+
+describe("thread menu web parity", () => {
+  it("shows Open in new tab on non-Electron web clients", async () => {
+    state.granted.add("secondary");
+    state.show.mockResolvedValue(null);
+    createMenu().openMenu(position);
+    const items = state.show.mock.calls[0]?.[0] ?? [];
+    expect(items.find((item) => item.id === "popout")?.label).toBe("Open in new tab");
+  });
+});

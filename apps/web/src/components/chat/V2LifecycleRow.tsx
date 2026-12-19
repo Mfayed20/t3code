@@ -47,6 +47,7 @@ import {
   type OrchestrationV2Subagent,
   type ProviderInstanceId,
   type ServerProvider,
+  type ThreadCloudExecution,
   type ThreadId,
   type EnvironmentId,
   type NodeId,
@@ -82,6 +83,7 @@ import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon"
 import { cn } from "~/lib/utils";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
+import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { T3Wordmark } from "../T3Wordmark";
 
@@ -831,7 +833,8 @@ export function HandoffRow(props: {
   readonly failed?: boolean;
 }) {
   const gt = useGT();
-  const { from: fromEndpoints, to } = props.endpoints;
+  const { from: fromEndpoints, to, fromCloudExecution, toCloudExecution } = props.endpoints;
+  const showExecutionTarget = fromCloudExecution !== undefined || toCloudExecution !== undefined;
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const derived = deriveProviderInstanceEntries(props.providers);
   const entries = settings ? applyProviderInstanceSettings(derived, settings, null) : derived;
@@ -852,6 +855,7 @@ export function HandoffRow(props: {
                 entries={entries}
                 instanceId={endpoint.instanceId}
                 model={endpoint.model}
+                {...(showExecutionTarget ? { executionTarget: fromCloudExecution ?? null } : {})}
               />
               {index < fromEndpoints.length - 1 ? (
                 <span aria-hidden="true" className="ml-0.5">
@@ -864,7 +868,12 @@ export function HandoffRow(props: {
             {fromEndpoints.length > 0 ? (
               <ArrowRightIcon aria-hidden="true" className="size-3 shrink-0" />
             ) : null}
-            <HandoffEndpoint entries={entries} instanceId={to.instanceId} model={to.model} />
+            <HandoffEndpoint
+              entries={entries}
+              instanceId={to.instanceId}
+              model={to.model}
+              {...(showExecutionTarget ? { executionTarget: toCloudExecution ?? null } : {})}
+            />
           </span>
         </span>
       }
@@ -876,7 +885,9 @@ function HandoffEndpoint(props: {
   readonly entries: ReadonlyArray<ProviderInstanceEntry>;
   readonly instanceId: ProviderInstanceId;
   readonly model?: string | undefined;
+  readonly executionTarget?: ThreadCloudExecution | null | undefined;
 }) {
+  const gt = useGT();
   const entry = props.entries.find((candidate) => candidate.instanceId === props.instanceId);
   const showBadge = entry !== undefined && shouldShowInstanceBadge(entry, props.entries);
   const model = props.model?.trim();
@@ -893,6 +904,14 @@ function HandoffEndpoint(props: {
   const labelColor = providerTextColor(
     entry?.driverKind ?? ProviderDriverKind.make(props.instanceId),
   );
+  const executionBadge =
+    props.executionTarget === undefined
+      ? null
+      : props.executionTarget === null
+        ? gt`Local`
+        : props.executionTarget.label?.trim() ||
+          props.executionTarget.environmentId?.trim() ||
+          gt`Cloud`;
   return (
     <SharedTooltipTrigger
       render={
@@ -916,11 +935,17 @@ function HandoffEndpoint(props: {
           >
             {label}
           </span>
+          {executionBadge ? (
+            <Badge variant="secondary" size="sm">
+              {executionBadge}
+            </Badge>
+          ) : null}
         </span>
       }
       label={
         <>
           {entry?.displayName ?? props.instanceId} · {label}
+          {executionBadge ? ` (${executionBadge})` : null}
         </>
       }
     />

@@ -53,6 +53,7 @@ import {
   spawnAndCollect,
   type ServerProviderDraft,
 } from "@t3tools/provider-core/server/snapshotProbe";
+import { dedupeCloudEnvironments } from "@t3tools/provider-core/server/cloud/cli";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import {
@@ -156,7 +157,29 @@ const CODEX_PRESENTATION = {
   displayName: "Codex",
   showInteractionModeToggle: true,
   reportsContextWindow: true,
+  cloudCapabilities: {
+    supported: true,
+    executionMode: "native_cloud",
+    environmentIdKind: "environment_id",
+    supportsDefaultEnvironment: true,
+    supportsCancel: true,
+    supportsLiveSessionUrl: true,
+    requiresExplicitEnvironment: false,
+  },
 } as const;
+
+function codexSettingsCloudEnvironments(codexSettings: CodexSettings) {
+  const entries = codexSettings.cloudEnvironments;
+  if (!entries || entries.length === 0) return undefined;
+  return dedupeCloudEnvironments(
+    entries.map((entry) => ({
+      id: entry.environmentId,
+      name: entry.label,
+      ...(entry.repo ? { repo: entry.repo } : {}),
+      source: "settings" as const,
+    })),
+  );
+}
 
 export interface CodexAppServerProviderSnapshot {
   readonly account: CodexSchema.V2GetAccountResponse;
@@ -1159,6 +1182,7 @@ const makePendingCodexProvider = Effect.fn("CodexProvider.makePendingCodexProvid
     });
   }
 
+  const cloudEnvironments = codexSettingsCloudEnvironments(codexSettings);
   return buildServerProvider({
     presentation: CODEX_PRESENTATION,
     enabled: true,
@@ -1172,6 +1196,7 @@ const makePendingCodexProvider = Effect.fn("CodexProvider.makePendingCodexProvid
       status: "warning",
       auth: { status: "unknown" },
       message: "Codex provider status has not been checked in this session yet.",
+      ...(cloudEnvironments ? { cloudEnvironments } : {}),
     },
   });
 });
@@ -1362,6 +1387,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
             checkedAt,
           });
 
+  const cloudEnvironments = codexSettingsCloudEnvironments(codexSettings);
   return buildServerProvider({
     presentation: snapshot.supportedRuntimeModes
       ? { ...CODEX_PRESENTATION, supportedRuntimeModes: snapshot.supportedRuntimeModes }
@@ -1389,6 +1415,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
           ? { message: "Codex did not return its model catalog in time." }
           : {}),
       ...(managedAuth ? {} : { usageLimits }),
+      ...(cloudEnvironments ? { cloudEnvironments } : {}),
     },
   });
 });
