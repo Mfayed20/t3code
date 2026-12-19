@@ -1,4 +1,5 @@
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
+import { MonitorIcon } from "lucide-react";
 import type {
   EditorId,
   EnvironmentId,
@@ -12,7 +13,7 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
@@ -29,6 +30,7 @@ import {
   PersistentThreadTerminalPanel,
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
+import { Badge } from "../ui/badge";
 import { getConfiguredPreviewUrls } from "../preview/previewEmptyStateLogic";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
@@ -77,6 +79,33 @@ interface RightPanelFileProps {
   readonly onPendingChange: (relativePath: string, pending: boolean) => void;
 }
 
+function LocalCheckoutCloudNotice({
+  active,
+  children,
+}: {
+  readonly active: boolean;
+  readonly children: ReactNode;
+}) {
+  if (!active) return children;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        role="note"
+        className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground"
+      >
+        <Badge variant="outline" size="sm">
+          <MonitorIcon aria-hidden="true" />
+          <T>Local checkout</T>
+        </Badge>
+        <span className="min-w-0 truncate">
+          <T>Showing files on this machine, not the remote Cloud sandbox.</T>
+        </span>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+    </div>
+  );
+}
+
 export function RightPanelSurfaceContent(props: {
   readonly surface: RightPanelSurface | null;
   readonly activeSurfaceId: string | null;
@@ -85,6 +114,7 @@ export function RightPanelSurfaceContent(props: {
   readonly serverThreadRef: ScopedThreadRef | null;
   readonly environmentId: EnvironmentId;
   readonly visible: boolean;
+  readonly isCloudExecution?: boolean;
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly previewScripts: ReadonlyArray<ProjectScript> | undefined;
@@ -109,6 +139,7 @@ export function RightPanelSurfaceContent(props: {
 }) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
+  const showLocalCheckoutNotice = props.isCloudExecution === true;
   if (surface === null) return null;
   switch (surface.kind) {
     case "preview":
@@ -126,25 +157,29 @@ export function RightPanelSurfaceContent(props: {
       );
     case "terminal":
       return (
-        <PersistentThreadTerminalPanel
-          {...props.terminal}
-          visible={visible}
-          threadRef={threadRef}
-          surface={surface}
-        />
+        <LocalCheckoutCloudNotice active={showLocalCheckoutNotice}>
+          <PersistentThreadTerminalPanel
+            {...props.terminal}
+            visible={visible}
+            threadRef={threadRef}
+            surface={surface}
+          />
+        </LocalCheckoutCloudNotice>
       );
     case "diff":
       return (
-        <Suspense fallback={null}>
-          <DiffPanel
-            key={scopedThreadKey(threadRef)}
-            mode="embedded"
-            threadRef={props.serverThreadRef}
-            composerDraftTarget={props.composerDraftTarget}
-            workspaceMutationId={props.workspaceRevision}
-            visible={visible}
-          />
-        </Suspense>
+        <LocalCheckoutCloudNotice active={showLocalCheckoutNotice}>
+          <Suspense fallback={null}>
+            <DiffPanel
+              key={scopedThreadKey(threadRef)}
+              mode="embedded"
+              threadRef={props.serverThreadRef}
+              composerDraftTarget={props.composerDraftTarget}
+              workspaceMutationId={props.workspaceRevision}
+              visible={visible}
+            />
+          </Suspense>
+        </LocalCheckoutCloudNotice>
       );
     case "pull-request": {
       const pullRequest = props.pullRequest;
@@ -317,37 +352,41 @@ export function RightPanelSurfaceContent(props: {
       const attachment = surface.kind === "file" ? surface.attachment : undefined;
       if (!attachment && (files.projectName === null || !files.workspaceRoot)) return null;
       return (
-        <Suspense fallback={null}>
-          <FilePreviewPanel
-            key={`${props.environmentId}:${
-              attachment ? `attachment:${attachment.id}` : files.workspaceRoot
-            }`}
-            environmentId={props.environmentId}
-            cwd={files.workspaceRoot ?? ""}
-            projectName={files.projectName ?? ""}
-            projectId={files.projectId}
-            threadRef={threadRef}
-            composerDraftTarget={props.composerDraftTarget}
-            keybindings={props.keybindings}
-            availableEditors={files.availableEditors}
-            openInShortcutEnabled={visible}
-            relativePath={surface.kind === "file" ? surface.relativePath : null}
-            {...(attachment ? { attachment } : {})}
-            revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
-            revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-            onOpenFile={files.onOpenFile}
-            onAttachFile={files.onAttachFile}
-            onNavigateFolder={(relativePath, folderTrail, keepSource) =>
-              useRightPanelStore
-                .getState()
-                .navigateFolder(threadRef, surface.id, relativePath, folderTrail, keepSource)
-            }
-            folderTrail={surface.folderTrail}
-            onPendingChange={files.onPendingChange}
-            selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
-            workspaceMutationId={props.workspaceMutationId}
-          />
-        </Suspense>
+        <LocalCheckoutCloudNotice active={showLocalCheckoutNotice && !attachment}>
+          <Suspense fallback={null}>
+            <FilePreviewPanel
+              key={`${props.environmentId}:${
+                attachment ? `attachment:${attachment.id}` : files.workspaceRoot
+              }`}
+              environmentId={props.environmentId}
+              cwd={files.workspaceRoot ?? ""}
+              projectName={files.projectName ?? ""}
+              projectId={files.projectId}
+              threadRef={threadRef}
+              composerDraftTarget={props.composerDraftTarget}
+              keybindings={props.keybindings}
+              availableEditors={files.availableEditors}
+              openInShortcutEnabled={visible}
+              relativePath={surface.kind === "file" ? surface.relativePath : null}
+              {...(attachment ? { attachment } : {})}
+              revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
+              revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
+              onOpenFile={files.onOpenFile}
+              onAttachFile={files.onAttachFile}
+              onNavigateFolder={(relativePath, folderTrail, keepSource) =>
+                useRightPanelStore
+                  .getState()
+                  .navigateFolder(threadRef, surface.id, relativePath, folderTrail, keepSource)
+              }
+              folderTrail={surface.folderTrail}
+              onPendingChange={files.onPendingChange}
+              selectedFilePending={
+                surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)
+              }
+              workspaceMutationId={props.workspaceMutationId}
+            />
+          </Suspense>
+        </LocalCheckoutCloudNotice>
       );
     }
   }

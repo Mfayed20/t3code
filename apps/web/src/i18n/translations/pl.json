@@ -9594,7 +9594,6 @@
   "a63790d180d14271": "Wygeneruj ponownie tytuł",
   "9d28d58651b90271": "Oznacz jako nieprzeczytane",
   "37217296b2d03faf": "Przenieś do projektu…",
-  "73b1134b02efda15": "Kontynuuj na innym komputerze…",
   "be9c6f9e4e9bd781": "Przekształć w projekt",
   "662e3aee2fab6995": "Zachowanie automatycznego dokańczania",
   "b342eb56e62beedd": "Zgodnie z ustawieniami",
@@ -25581,5 +25580,16 @@
   "a98a624fab274d17": "Zatwierdź i wypchnij przed przeniesieniem",
   "12efb93ab337e1fd": "Wypchnij commity przed przeniesieniem",
   "70a07a47c56adf02": ["Zaktualizowano gałąź ", ["branch"], " w repozytorium zdalnym."],
-  "ea2390620b50dd4f": "Zaktualizowano zdalne repozytorium."
+  "ea2390620b50dd4f": "Zaktualizowano zdalne repozytorium.",
+  "e9b0ae6629a0dbfc": "Nie udało się otworzyć wątku w nowej karcie",
+  "357b5ac7b6861f0e": "Kontynuuj w chmurze lub na innej maszynie…",
+  "cef6d7e09186e51c": "Pobierz wątek lokalnie…",
+  "3c6a7abbac31e16a": "Przenieś wątek do chmury…",
+  "ee5b6efcf66ff341": "Otwórz w chmurze",
+  "5944d545b9f6c132": ["Uruchomiono w chmurze: ", ["target"]],
+  "432067a560deef77": "Uruchomiono w chmurze",
+  "be5d1a77f71f22ab": "Lokalny terminal",
+  "219bae80d1203dab": "Działa w lokalnym checkoucie na tej maszynie, a nie w zdalnej piaskownicy w chmurze.",
+  "f82d60f3c482f900": "Lokalny checkout",
+  "d8c4b300d5a5924e": "Wyświetla pliki z tej maszyny, a nie ze zdalnej piaskownicy w chmurze."
 }

@@ -8717,7 +8717,6 @@
   "a63790d180d14271": "Régénérer le titre",
   "9d28d58651b90271": "Marquer comme non lu",
   "37217296b2d03faf": "Déplacer vers un projet…",
-  "73b1134b02efda15": "Continuer sur une autre machine…",
   "be9c6f9e4e9bd781": "Transformer en projet",
   "662e3aee2fab6995": "Comportement de la clôture automatique",
   "b342eb56e62beedd": "Suivre les paramètres",
@@ -23981,5 +23980,16 @@
   "a98a624fab274d17": "Commiter et pousser avant le déplacement",
   "12efb93ab337e1fd": "Pousser les commits avant le déplacement",
   "70a07a47c56adf02": ["Branche ", ["branch"], " mise à jour sur le dépôt distant."],
-  "ea2390620b50dd4f": "Dépôt distant mis à jour."
+  "ea2390620b50dd4f": "Dépôt distant mis à jour.",
+  "e9b0ae6629a0dbfc": "Impossible d'ouvrir le fil dans un nouvel onglet",
+  "357b5ac7b6861f0e": "Continuer dans le Cloud ou sur une autre machine…",
+  "cef6d7e09186e51c": "Rapatrier le fil en local…",
+  "3c6a7abbac31e16a": "Déplacer le fil vers le Cloud…",
+  "ee5b6efcf66ff341": "Ouvrir dans le cloud",
+  "5944d545b9f6c132": ["Exécution dans le Cloud : ", ["target"]],
+  "432067a560deef77": "Exécution dans le Cloud",
+  "be5d1a77f71f22ab": "Terminal local",
+  "219bae80d1203dab": "Exécuté dans le checkout local sur cette machine, et non dans le bac à sable Cloud distant.",
+  "f82d60f3c482f900": "Checkout local",
+  "d8c4b300d5a5924e": "Affiche les fichiers sur cette machine, et non ceux du bac à sable Cloud distant."
 }

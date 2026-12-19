@@ -10,6 +10,8 @@ import {
   normalizeCloudExecution,
   readProviderCloudEnvironments,
   redactCloudTargetDisplay,
+  resolveCloudSessionUrl,
+  sanitizeCloudUrl,
   supportsCloudExecution,
   supportsDefaultCloudEnvironment,
 } from "./cloudEnvironments.ts";
@@ -157,5 +159,53 @@ describe("cloudEnvironments", () => {
         { environmentId: "env_1", label: "Configured Name" },
       ]),
     ).toBe("Codex Cloud · Configured Name");
+  });
+
+  it("sanitizes cloud URLs and resolves live session URLs", () => {
+    expect(sanitizeCloudUrl("https://user:secret@claude.ai/code/session_1")).toBe(
+      "https://claude.ai/code/session_1",
+    );
+    expect(sanitizeCloudUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeCloudUrl("   ")).toBeNull();
+
+    expect(
+      resolveCloudSessionUrl(
+        {
+          cloudCapabilities: {
+            supported: true,
+            executionMode: "native_cloud",
+            environmentIdKind: "environment_id",
+            supportsDefaultEnvironment: true,
+            supportsCancel: true,
+            supportsLiveSessionUrl: true,
+            requiresExplicitEnvironment: false,
+          },
+          cloudEnvironments: [{ environmentId: "env_1", url: "https://chatgpt.com/codex/env_1" }],
+        },
+        { environmentId: "env_1" },
+        "https://token@claude.ai/code/session_99",
+      ),
+    ).toBe("https://claude.ai/code/session_99");
+
+    expect(
+      resolveCloudSessionUrl(
+        {
+          cloudCapabilities: {
+            supported: true,
+            executionMode: "native_cloud",
+            environmentIdKind: "environment_id",
+            supportsDefaultEnvironment: true,
+            supportsCancel: true,
+            supportsLiveSessionUrl: true,
+            requiresExplicitEnvironment: false,
+          },
+          cloudEnvironments: [{ environmentId: "env_1", url: "https://chatgpt.com/codex/env_1" }],
+        },
+        { environmentId: "env_1" },
+        null,
+      ),
+    ).toBe("https://chatgpt.com/codex/env_1");
+
+    expect(resolveCloudSessionUrl(null, null, "https://claude.ai/code/session_99")).toBeNull();
   });
 });

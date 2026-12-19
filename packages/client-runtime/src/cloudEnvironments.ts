@@ -66,8 +66,80 @@ export function cloudEnvironmentPlaceholder(
   }
 }
 
+export function sanitizeCloudUrl(rawUrl: string | null | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return null;
+  }
+  return redactUrlCredentials(trimmed);
+}
+
 export function redactCloudTargetDisplay(value: string): string {
   return redactUrlCredentials(value.trim());
+}
+
+interface CloudSessionUrlProvider {
+  readonly cloudCapabilities?: ServerProviderCloudCapabilities | null | undefined;
+  readonly cloudEnvironments?:
+    | ReadonlyArray<{
+        readonly id?: string | undefined;
+        readonly environmentId?: string | undefined;
+        readonly url?: string | undefined;
+      }>
+    | undefined;
+  readonly defaultServerUrl?: string | null | undefined;
+}
+
+export function resolveCloudSessionUrl(
+  provider: CloudSessionUrlProvider | null | undefined,
+  cloudExecution: ThreadCloudExecution | null | undefined,
+  nativeSessionUrl?: string | null | undefined,
+): string | null {
+  if (!cloudExecution) {
+    return null;
+  }
+  const liveSessionUrl = sanitizeCloudUrl(nativeSessionUrl);
+  if (liveSessionUrl !== null) {
+    return liveSessionUrl;
+  }
+  if (!provider) {
+    return null;
+  }
+  if (
+    provider.cloudCapabilities !== undefined &&
+    provider.cloudCapabilities !== null &&
+    (!provider.cloudCapabilities.supported || !provider.cloudCapabilities.supportsLiveSessionUrl)
+  ) {
+    return null;
+  }
+
+  const envId = cloudExecution.environmentId?.trim() || null;
+  const matchedEnv =
+    envId !== null
+      ? provider.cloudEnvironments?.find(
+          (entry) => (entry.environmentId ?? entry.id)?.trim() === envId,
+        )
+      : undefined;
+
+  if (matchedEnv?.url !== undefined && matchedEnv.url.trim().length > 0) {
+    return sanitizeCloudUrl(matchedEnv.url);
+  }
+
+  if (
+    provider.cloudCapabilities?.environmentIdKind === "remote_url" ||
+    provider.cloudCapabilities?.executionMode === "remote_server"
+  ) {
+    return sanitizeCloudUrl(envId ?? provider.defaultServerUrl ?? null);
+  }
+
+  return null;
 }
 
 export function readProviderCloudEnvironments(

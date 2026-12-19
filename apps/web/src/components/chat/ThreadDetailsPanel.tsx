@@ -4,19 +4,25 @@ import type {
   ProjectId,
   ProjectScript,
   ResolvedKeybindingsConfig,
+  ThreadCloudExecution,
   ThreadId,
 } from "@t3tools/contracts";
 
+import {
+  resolveCloudSessionUrl,
+  sanitizeCloudUrl,
+} from "@t3tools/client-runtime/cloud-environments";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
-import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
+import { type CloudRunTarget, type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
+import { type CloudProviderTargetSelection } from "../cloud/CloudTargetMenuItems";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
@@ -50,7 +56,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { ThreadDetailsThreadIssueRows } from "./ThreadDetailsIssueRows";
 import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
 import { cn } from "../../lib/utils";
-import { SlidersHorizontalIcon } from "lucide-react";
+import { ExternalLinkIcon, SlidersHorizontalIcon } from "lucide-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
@@ -88,6 +94,15 @@ interface ThreadDetailsPanelProps extends Pick<
   autoEnvironmentLabel?: string | undefined;
   onAutoEnvironment?: (() => void) | undefined;
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
+  cloudRunTarget?: CloudRunTarget | undefined;
+  additionalCloudRunTargets?: ReadonlyArray<CloudRunTarget> | undefined;
+  onSelectCloudProviderTarget?: ((target: CloudProviderTargetSelection) => void) | undefined;
+  onContinueElsewhere?: (() => void) | undefined;
+  cloudExecution?: ThreadCloudExecution | null | undefined;
+  cloudSessionUrl?: string | null | undefined;
+  cloudNativeSessionUrl?: string | null | undefined;
+  onCloudExecutionChange?: ((cloudExecution: ThreadCloudExecution | null) => void) | undefined;
+  onManageCloudEnvironments?: (() => void) | undefined;
   onEnvModeChange: (mode: EnvMode) => void;
   envMode: EnvMode;
   activeThreadBranchOverride?: string | null;
@@ -113,6 +128,7 @@ const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId
 );
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+  const gt = useGT();
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
@@ -137,15 +153,33 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const taskFolder = taskFolderQuery.data?.taskFolder ?? null;
   // A task folder's plain project directory can sit inside someone else's repository.
   const folderIsRepo = props.isGitRepo && taskFolder?.projectIsWorktree !== false;
+  const isCloudExecution = props.cloudExecution !== null && props.cloudExecution !== undefined;
+  const resolvedCloudSessionUrl = sanitizeCloudUrl(
+    props.cloudSessionUrl != null
+      ? props.cloudSessionUrl
+      : props.isServerThread && isCloudExecution
+        ? resolveCloudSessionUrl(
+            props.cloudRunTarget
+              ? {
+                  cloudCapabilities: props.cloudRunTarget.cloudCapabilities,
+                  cloudEnvironments: props.cloudRunTarget.environments,
+                }
+              : null,
+            props.cloudExecution,
+            props.cloudNativeSessionUrl,
+          )
+        : null,
+  );
   // A No project thread's folder sits inside the shared scratch root, so it must never get git.
   // Until the config and project load, a No project thread looks like any other folder.
   const offersGit =
+    !isCloudExecution &&
     props.gitCwd !== null &&
     scratchWorkspaceRoot !== undefined &&
     project !== null &&
     !isScratchProject(project, scratchWorkspaceRoot);
   const branchToolbarProps = {
-    showGitControls: folderIsRepo,
+    showGitControls: folderIsRepo && !isCloudExecution,
     environmentId: props.environmentId,
     threadId: props.threadId,
     projectId: props.projectId,
@@ -169,6 +203,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     composerTarget: props.composerDraftTarget,
     ...(props.onCheckoutPullRequestRequest
       ? { onCheckoutPullRequestRequest: props.onCheckoutPullRequestRequest }
+      : {}),
+    ...(props.cloudRunTarget ? { cloudRunTarget: props.cloudRunTarget } : {}),
+    ...(props.cloudExecution !== undefined ? { cloudExecution: props.cloudExecution } : {}),
+    ...(props.onCloudExecutionChange
+      ? { onCloudExecutionChange: props.onCloudExecutionChange }
+      : {}),
+    ...(props.onManageCloudEnvironments
+      ? { onManageCloudEnvironments: props.onManageCloudEnvironments }
       : {}),
   };
 
@@ -200,11 +242,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       }}
     >
       {(density) => {
+        const showOpenInCloud = isCloudExecution && resolvedCloudSessionUrl !== null;
         // Section flags follow the rows that will render, so no empty section steals the divider rule.
         const show = {
           environment: density === "full" && visible.environment,
           workspace: density === "full" && visible.workspace,
-          openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
+          openIn:
+            density !== "essential" &&
+            ((visible.openIn && props.showOpenInPicker) || showOpenInCloud),
           scripts: visible.scripts && props.activeProjectScripts !== undefined,
           branch: offersGit && folderIsRepo && visible.branch,
           // Without a branch selector, linked pull requests and issues still need somewhere to show.
@@ -222,36 +267,63 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           layout: "panel",
           availableEnvironments: props.availableEnvironments,
           ...(props.onEnvironmentChange ? { onEnvironmentChange: props.onEnvironmentChange } : {}),
+          ...(props.additionalCloudRunTargets
+            ? { additionalCloudRunTargets: props.additionalCloudRunTargets }
+            : {}),
+          ...(props.onSelectCloudProviderTarget
+            ? { onSelectCloudProviderTarget: props.onSelectCloudProviderTarget }
+            : {}),
+          ...(props.onContinueElsewhere ? { onContinueElsewhere: props.onContinueElsewhere } : {}),
           autoEnvironmentLabel: props.autoEnvironmentLabel,
           onAutoEnvironment: props.onAutoEnvironment,
           ...branchToolbarProps,
           // Workspace modes follow the composer's rule, not this folder's own status.
-          showGitControls: props.offersWorkspaceModes,
+          showGitControls: props.offersWorkspaceModes && !isCloudExecution,
         } satisfies ComponentProps<typeof BranchToolbar>;
+        const openInCloudRow = resolvedCloudSessionUrl ? (
+          <ThreadDetailsControl
+            render={<a href={resolvedCloudSessionUrl} target="_blank" rel="noopener noreferrer" />}
+            part="row"
+            panel
+          >
+            <ExternalLinkIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden="true" />
+            <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>{gt`Open in Cloud`}</span>
+          </ThreadDetailsControl>
+        ) : null;
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
           environment: show.environment ? (
-            <BranchToolbar
-              {...runContextProps}
-              panelSection="machine"
-              badgeWorkspaceMode={!show.workspace}
-            />
+            <>
+              <BranchToolbar
+                {...runContextProps}
+                panelSection="machine"
+                badgeWorkspaceMode={!show.workspace}
+              />
+              {!show.openIn ? openInCloudRow : null}
+            </>
           ) : null,
           workspace: show.workspace ? (
-            <BranchToolbar
-              {...runContextProps}
-              panelSection="workspace"
-              machineRowHidden={!show.environment}
-            />
+            <>
+              <BranchToolbar
+                {...runContextProps}
+                panelSection="workspace"
+                machineRowHidden={!show.environment}
+              />
+              {!show.openIn && !show.environment ? openInCloudRow : null}
+            </>
           ) : null,
           openIn: show.openIn ? (
-            <OpenInPicker
-              keybindings={props.keybindings}
-              environmentId={props.environmentId}
-              availableEditors={props.availableEditors}
-              openInCwd={props.gitCwd}
-              enableShortcut={props.openInShortcutEnabled}
-              displayMode="panel"
-            />
+            showOpenInCloud ? (
+              openInCloudRow
+            ) : (
+              <OpenInPicker
+                keybindings={props.keybindings}
+                environmentId={props.environmentId}
+                availableEditors={props.availableEditors}
+                openInCwd={props.gitCwd}
+                enableShortcut={props.openInShortcutEnabled}
+                displayMode="panel"
+              />
+            )
           ) : null,
           scripts:
             show.scripts && props.activeProjectScripts ? (
@@ -272,7 +344,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             show.branch || show.pullRequests ? (
               <>
                 {show.branch ? (
-                  <BranchToolbar layout="panel" panelSection="branch" {...branchToolbarProps} />
+                  <BranchToolbar
+                    layout="panel"
+                    panelSection="branch"
+                    {...branchToolbarProps}
+                    showBranchControls={folderIsRepo && !isCloudExecution}
+                  />
                 ) : null}
                 {show.pullRequests ? (
                   <>

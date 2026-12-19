@@ -5,6 +5,7 @@ import {
   mergeProviderCloudEnvironments,
   normalizeCloudExecution,
   readProviderCloudEnvironments,
+  resolveCloudSessionUrl,
   supportsCloudExecution,
   type CloudEnvironmentProjectContext,
 } from "@t3tools/client-runtime/cloud-environments";
@@ -23,7 +24,7 @@ import type {
   UnifiedSettings,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { useState, type Dispatch, type SetStateAction } from "react";
 
 import {
@@ -34,9 +35,19 @@ import {
   type DraftSessionState,
 } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import type { MessageResolver } from "../../i18n/messages";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import type { CloudRunTarget } from "../BranchToolbar.logic";
 import { cancelHeldComposerSend } from "./preparingComposerImages";
+
+export function formatWebCloudProviderLabel(
+  driver: string | null | undefined,
+  displayName: string | null | undefined,
+  resolve: MessageResolver,
+): string {
+  const baseName = cloudProviderDisplayName(driver, displayName) ?? resolve(msg("Provider"));
+  return /cloud$/i.test(baseName) ? baseName : resolve(msg`${{ name: baseName }} Cloud`);
+}
 
 interface UseCloudExecutionInput {
   readonly environmentId: EnvironmentId;
@@ -117,6 +128,7 @@ export function useCloudExecution(input: UseCloudExecutionInput) {
   } = input;
 
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const setComposerCloudExecution = useComposerDraftStore(
     (store) => store.setComposerCloudExecution,
@@ -147,11 +159,6 @@ export function useCloudExecution(input: UseCloudExecutionInput) {
       }
     : null;
 
-  const formatCloudProviderLabel = (driver: string, displayName?: string | null) => {
-    const baseName = cloudProviderDisplayName(driver, displayName) ?? gt`Provider`;
-    return /cloud$/i.test(baseName) ? baseName : gt`${{ name: baseName }} Cloud`;
-  };
-
   const buildCloudRunTargetForEntry = (
     entry: ProviderInstanceEntry,
   ): CloudRunTarget | undefined => {
@@ -163,7 +170,7 @@ export function useCloudExecution(input: UseCloudExecutionInput) {
     return {
       instanceId: entry.instanceId,
       driver: entry.driverKind,
-      providerLabel: formatCloudProviderLabel(entry.driverKind, entry.displayName),
+      providerLabel: formatWebCloudProviderLabel(entry.driverKind, entry.displayName, messages),
       ...(capabilities ? { cloudCapabilities: capabilities } : {}),
       projectContext: activeCloudProjectContext,
       environments: mergeProviderCloudEnvironments(entry.snapshot?.cloudEnvironments, manualEnvs),
@@ -199,6 +206,12 @@ export function useCloudExecution(input: UseCloudExecutionInput) {
     ? dispatchedCloudSwitch.target
     : projectionServerCloudExecution;
 
+  const activeProviderThread = serverProjection?.providerThreads.find(
+    (thread) => thread.id === serverProjection.thread.activeProviderThreadId,
+  );
+  const activeCloudNativeSessionUrl =
+    activeProviderThread?.nativeMetadata?.cloudSessionUrl?.trim() || null;
+
   const activeCloudExecution: ThreadCloudExecution | null = isServerThread
     ? composerCloudExecutionExplicit
       ? composerCloudExecution !== null &&
@@ -214,6 +227,19 @@ export function useCloudExecution(input: UseCloudExecutionInput) {
     isServerThread && !areCloudExecutionsEqual(serverCloudExecution, activeCloudExecution);
   const isCloudExecution = activeCloudExecution !== null;
   const effectiveRuntimeMode: RuntimeMode = isCloudExecution ? "full-access" : runtimeMode;
+  const activeCloudSessionUrl =
+    isServerThread && isCloudExecution
+      ? resolveCloudSessionUrl(
+          cloudRunTarget
+            ? {
+                cloudCapabilities: cloudRunTarget.cloudCapabilities,
+                cloudEnvironments: cloudRunTarget.environments,
+              }
+            : null,
+          activeCloudExecution,
+          activeCloudNativeSessionUrl,
+        )
+      : null;
 
   const canChangeCloudExecution = isServerThread
     ? canOperateThread &&
@@ -295,6 +321,8 @@ export function useCloudExecution(input: UseCloudExecutionInput) {
     isCloudExecution,
     effectiveRuntimeMode,
     canChangeCloudExecution,
+    activeCloudSessionUrl,
+    activeCloudNativeSessionUrl,
     activeCloudTargetLabel,
     onCloudExecutionChangeStable,
     onCloudSwitchDispatchedStable,

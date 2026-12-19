@@ -1,9 +1,11 @@
+import { formatCloudExecutionLabel } from "@t3tools/client-runtime/cloud-environments";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
+import { formatWebCloudProviderLabel } from "./chat/useCloudExecution";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -1542,10 +1544,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
     return project && !project.isScratch ? project.title : null;
   };
-  const searchEnvironmentLabelOf =
-    environmentLabelById.size > 1
-      ? (thread: EnvironmentThreadShell) => environmentLabelById.get(thread.environmentId) ?? null
-      : undefined;
+  const searchEnvironmentLabelOf = (thread: EnvironmentThreadShell) => {
+    const hostLabel =
+      environmentLabelById.size > 1
+        ? (environmentLabelById.get(thread.environmentId) ?? null)
+        : null;
+    if (thread.cloudExecution == null) return hostLabel;
+    const providerEntries = providerEntriesByEnvironment.get(thread.environmentId);
+    const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+    const providerEntry = providerEntries?.get(modelInstanceId) ?? null;
+    const cloudLabel = formatCloudExecutionLabel(
+      formatWebCloudProviderLabel(
+        providerEntry?.driverKind ?? modelInstanceId,
+        providerEntry?.displayName,
+        messages,
+      ),
+      thread.cloudExecution,
+    );
+    return hostLabel ? `${hostLabel} · ${cloudLabel}` : cloudLabel;
+  };
   const threadByMatchKey =
     threadSearch.matches.length === 0
       ? null
@@ -1566,7 +1583,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ? threadSearchSubject(
                   thread,
                   searchProjectTitleOf(thread),
-                  searchEnvironmentLabelOf?.(thread),
+                  searchEnvironmentLabelOf(thread),
                 )
               : undefined;
           },
@@ -1591,9 +1608,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const { titleMatches: threadTitleResults, contentMatches: threadContentResults } =
     searchThreadList(searchCandidates, threadSearchQuery, new Set(messageOrder.keys), undefined, {
       projectTitleOf: searchProjectTitleOf,
-      ...(searchEnvironmentLabelOf === undefined
-        ? {}
-        : { environmentLabelOf: searchEnvironmentLabelOf }),
+      environmentLabelOf: searchEnvironmentLabelOf,
       // Keep the unvirtualized sidebar search list bounded when a query matches a large project name.
       titleLimit: 50,
     });
@@ -3403,6 +3418,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 canRename: !fromSearch,
                 // With Labs off, an open window still offers its way back.
                 canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+                canOpenInNewTab: !threadPopoutsSupported,
                 isPoppedOut: wasPoppedOut,
                 ...(threadKey === routeThreadKey
                   ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }

@@ -108,6 +108,8 @@ export interface ThreadActionMenuState {
   readonly canFind?: boolean;
   /** Labs pop-out windows are on, or the thread has a window to return from. */
   readonly canPopout?: boolean;
+  /** Non-Electron web clients open threads in a new browser tab instead of a pop-out window. */
+  readonly canOpenInNewTab?: boolean;
   readonly isPoppedOut?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
@@ -452,7 +454,7 @@ export function buildSidebarThreadMenuItems(
       ? [
           {
             id: "continue-elsewhere" as const,
-            label: resolve(msg("Continue on another machine…")),
+            label: resolve(msg("Continue on Cloud or another machine…")),
             // A move waits for nothing: the server refuses one while a turn runs.
             disabled: state.isRunning,
           },
@@ -490,13 +492,15 @@ export function buildSidebarThreadMenuItems(
       ),
     ],
     [
-      ...(state.canPopout
+      ...(state.canPopout || state.canOpenInNewTab
         ? [
             {
               id: "popout" as const,
-              label: state.isPoppedOut
-                ? resolve(msg("Return to main window"))
-                : resolve(msg("Pop out into window")),
+              label: state.canPopout
+                ? state.isPoppedOut
+                  ? resolve(msg("Return to main window"))
+                  : resolve(msg("Pop out into window"))
+                : resolve(msg("Open in new tab")),
             },
           ]
         : []),
@@ -551,11 +555,13 @@ export function buildThreadActionMenuItems(
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
       : []),
-    ...(state.canPopout && !state.isPoppedOut
+    ...((state.canPopout && !state.isPoppedOut) || (!state.canPopout && state.canOpenInNewTab)
       ? [
           {
             id: "popout" as const,
-            label: resolve(msg("Pop out into window")),
+            label: state.canPopout
+              ? resolve(msg("Pop out into window"))
+              : resolve(msg("Open in new tab")),
             icon: "square-arrow-out-up-right",
           },
         ]
@@ -642,7 +648,7 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "continue-elsewhere" as const,
-            label: resolve(msg("Continue on another machine…")),
+            label: resolve(msg("Continue on Cloud or another machine…")),
             icon: "monitor-up",
             // A move waits for nothing: the server refuses one while a turn runs.
             disabled: state.isRunning,

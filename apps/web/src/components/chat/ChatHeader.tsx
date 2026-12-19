@@ -2,6 +2,7 @@ import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
   type ScopedThreadRef,
+  type ThreadCloudExecution,
   type ThreadId,
 } from "@t3tools/contracts";
 import { contextMenuSourceOf } from "~/contextMenuSource";
@@ -27,6 +28,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { Badge } from "../ui/badge";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
@@ -60,6 +62,8 @@ interface ChatHeaderProps {
   activeThreadId: ThreadId;
   activeThreadTitle: string;
   activeThreadLinkOrigin?: string | null | undefined;
+  cloudExecution?: ThreadCloudExecution | null | undefined;
+  cloudTargetLabel?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
@@ -86,6 +90,8 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadId,
   activeThreadTitle,
   activeThreadLinkOrigin,
+  cloudExecution,
+  cloudTargetLabel,
   isServerThread,
   activeProject,
   parentThreadLink,
@@ -435,6 +441,19 @@ export const ChatHeader = memo(function ChatHeader({
               <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
             </SharedTooltipTrigger>
           )}
+          {renamingTitle === null && cloudExecution != null ? (
+            <SharedTooltipTrigger
+              render={<Badge variant="secondary" size="sm" className="max-w-44" />}
+              label={
+                cloudTargetLabel
+                  ? gt`Running in Cloud: ${{ target: cloudTargetLabel }}`
+                  : gt`Running in Cloud`
+              }
+            >
+              <EnvironmentMachineIcon aria-hidden kind="cloud" className="size-3 shrink-0" />
+              <span className="truncate">{cloudTargetLabel ?? gt`Cloud`}</span>
+            </SharedTooltipTrigger>
+          ) : null}
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <SharedTooltipTrigger
               render={<Badge variant="info" size="sm" />}

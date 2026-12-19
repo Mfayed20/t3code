@@ -114,4 +114,29 @@ describe("buildSidebarThreadMenuItems", () => {
       "delete",
     ]);
   });
+
+  it("offers Open in new tab on web clients and Continue on Cloud or another machine…", () => {
+    const sidebarItems = buildSidebarThreadMenuItems({
+      ...baseState,
+      canPopout: false,
+      canOpenInNewTab: true,
+      canContinueElsewhere: true,
+      confirmsDelete: true,
+    });
+    expect(sidebarItems.find((item) => item.id === "popout")?.label).toBe("Open in new tab");
+    expect(sidebarItems.find((item) => item.id === "continue-elsewhere")?.label).toBe(
+      "Continue on Cloud or another machine…",
+    );
+
+    const headerItems = buildThreadActionMenuItems({
+      ...baseState,
+      canPopout: false,
+      canOpenInNewTab: true,
+      canContinueElsewhere: true,
+    });
+    expect(headerItems.find((item) => item.id === "popout")?.label).toBe("Open in new tab");
+    expect(headerItems.find((item) => item.id === "continue-elsewhere")?.label).toBe(
+      "Continue on Cloud or another machine…",
+    );
+  });
 });

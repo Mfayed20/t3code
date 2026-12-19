@@ -8698,7 +8698,6 @@
   "a63790d180d14271": "Gerar título novamente",
   "9d28d58651b90271": "Marcar como não lida",
   "37217296b2d03faf": "Mover para projeto…",
-  "73b1134b02efda15": "Continuar em outra máquina…",
   "be9c6f9e4e9bd781": "Transformar em projeto",
   "662e3aee2fab6995": "Comportamento da conclusão automática",
   "b342eb56e62beedd": "Seguir as configurações",
@@ -23882,5 +23881,16 @@
   "a98a624fab274d17": "Fazer commit e push antes de mover",
   "12efb93ab337e1fd": "Fazer push dos commits antes de mover",
   "70a07a47c56adf02": ["Branch ", ["branch"], " atualizado no remoto."],
-  "ea2390620b50dd4f": "Repositório remoto atualizado."
+  "ea2390620b50dd4f": "Repositório remoto atualizado.",
+  "e9b0ae6629a0dbfc": "Não foi possível abrir a thread em uma nova aba",
+  "357b5ac7b6861f0e": "Continuar na nuvem ou em outra máquina…",
+  "cef6d7e09186e51c": "Trazer thread para local…",
+  "3c6a7abbac31e16a": "Mover thread para a nuvem…",
+  "ee5b6efcf66ff341": "Abrir na nuvem",
+  "5944d545b9f6c132": ["Em execução na nuvem: ", ["target"]],
+  "432067a560deef77": "Em execução na nuvem",
+  "be5d1a77f71f22ab": "Terminal local",
+  "219bae80d1203dab": "Em execução no checkout local nesta máquina, não no sandbox remoto na nuvem.",
+  "f82d60f3c482f900": "Checkout local",
+  "d8c4b300d5a5924e": "Mostrando arquivos desta máquina, não do sandbox remoto na nuvem."
 }

@@ -1721,6 +1721,8 @@ export default function ChatView(props: ChatViewProps) {
     isCloudExecution,
     effectiveRuntimeMode,
     canChangeCloudExecution,
+    activeCloudSessionUrl,
+    activeCloudNativeSessionUrl,
     activeCloudTargetLabel,
     onCloudExecutionChangeStable,
     onCloudSwitchDispatchedStable,
@@ -4260,6 +4262,7 @@ export default function ChatView(props: ChatViewProps) {
       serverThreadRef={routeKind === "server" ? routeThreadRef : null}
       environmentId={activeThread.environmentId}
       visible={rightPanelOpen}
+      isCloudExecution={isCloudExecution}
       composerDraftTarget={composerDraftTarget}
       keybindings={keybindings}
       previewScripts={activeProject ? activeProjectScripts : undefined}
@@ -4418,6 +4421,8 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
+              cloudExecution={activeCloudExecution}
+              cloudTargetLabel={activeCloudTargetLabel}
               activeThreadLinkOrigin={
                 activeThreadShell?.linkOrigin == null
                   ? null
@@ -5042,6 +5047,23 @@ export default function ChatView(props: ChatViewProps) {
                   envLocked={workspaceLocked}
                   machineLocked={machineLocked}
                   availableEnvironments={logicalProjectEnvironments}
+                  cloudRunTarget={cloudRunTarget}
+                  additionalCloudRunTargets={additionalCloudRunTargets}
+                  cloudExecution={activeCloudExecution}
+                  cloudSessionUrl={activeCloudSessionUrl}
+                  cloudNativeSessionUrl={activeCloudNativeSessionUrl}
+                  {...(canChangeCloudExecution
+                    ? {
+                        onCloudExecutionChange: handleCloudExecutionChangeStable,
+                        onSelectCloudProviderTarget: onSelectCloudProviderTargetStable,
+                      }
+                    : {})}
+                  {...(cloudRunTarget
+                    ? { onManageCloudEnvironments: onManageCloudEnvironmentsStable }
+                    : {})}
+                  {...(canContinueElsewhere
+                    ? { onContinueElsewhere: onContinueElsewhereStable }
+                    : {})}
                   autoEnvironmentLabel={autoEnvironmentLabel}
                   onAutoEnvironment={
                     draftId &&
@@ -5116,6 +5138,7 @@ export default function ChatView(props: ChatViewProps) {
           <ChatTerminalDrawers
             activeThreadKey={activeThreadKey}
             activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
+            isCloudExecution={isCloudExecution}
             composerHeight={composerReservedHeight}
             launchContext={activeTerminalLaunchContext ?? null}
             onTerminalOpenChange={setTerminalOpenStable}

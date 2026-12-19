@@ -8729,7 +8729,6 @@
   "a63790d180d14271": "Titel neu erzeugen",
   "9d28d58651b90271": "Als ungelesen markieren",
   "37217296b2d03faf": "In ein Projekt verschieben…",
-  "73b1134b02efda15": "Auf einem anderen Rechner fortsetzen…",
   "be9c6f9e4e9bd781": "In Projekt umwandeln",
   "662e3aee2fab6995": "Verhalten beim automatischen Erledigen",
   "b342eb56e62beedd": "Einstellungen folgen",
@@ -23947,5 +23946,16 @@
   "a98a624fab274d17": "Vor dem Verschieben committen & pushen",
   "12efb93ab337e1fd": "Commits vor dem Verschieben pushen",
   "70a07a47c56adf02": ["Branch ", ["branch"], " auf Remote aktualisiert."],
-  "ea2390620b50dd4f": "Remote-Repository aktualisiert."
+  "ea2390620b50dd4f": "Remote-Repository aktualisiert.",
+  "e9b0ae6629a0dbfc": "Thread konnte nicht in einem neuen Tab geöffnet werden",
+  "357b5ac7b6861f0e": "In der Cloud oder auf einem anderen Rechner fortfahren…",
+  "cef6d7e09186e51c": "Thread lokal übernehmen…",
+  "3c6a7abbac31e16a": "Thread in die Cloud verschieben…",
+  "ee5b6efcf66ff341": "In Cloud öffnen",
+  "5944d545b9f6c132": ["Läuft in der Cloud: ", ["target"]],
+  "432067a560deef77": "Läuft in der Cloud",
+  "be5d1a77f71f22ab": "Lokales Terminal",
+  "219bae80d1203dab": "Läuft im lokalen Checkout auf diesem Rechner, nicht in der Remote-Cloud-Sandbox.",
+  "f82d60f3c482f900": "Lokaler Checkout",
+  "d8c4b300d5a5924e": "Zeigt Dateien auf diesem Rechner, nicht in der Remote-Cloud-Sandbox."
 }

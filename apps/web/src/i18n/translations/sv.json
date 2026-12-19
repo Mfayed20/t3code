@@ -8616,7 +8616,6 @@
   "a63790d180d14271": "Generera om titel",
   "9d28d58651b90271": "Markera som oläst",
   "37217296b2d03faf": "Flytta till projekt…",
-  "73b1134b02efda15": "Fortsätt på en annan dator…",
   "be9c6f9e4e9bd781": "Gör om till projekt",
   "662e3aee2fab6995": "Beteende för automatisk markering som klar",
   "b342eb56e62beedd": "Följ inställningarna",
@@ -23698,5 +23697,16 @@
   "a98a624fab274d17": "Committa och pusha före flytt",
   "12efb93ab337e1fd": "Pusha commits före flytt",
   "70a07a47c56adf02": ["Uppdaterade grenen ", ["branch"], " på remote."],
-  "ea2390620b50dd4f": "Uppdaterade fjärrarkivet."
+  "ea2390620b50dd4f": "Uppdaterade fjärrarkivet.",
+  "e9b0ae6629a0dbfc": "Kunde inte öppna tråden i en ny flik",
+  "357b5ac7b6861f0e": "Fortsätt i molnet eller på en annan maskin…",
+  "cef6d7e09186e51c": "Hämta tråd lokalt…",
+  "3c6a7abbac31e16a": "Flytta tråd till molnet…",
+  "ee5b6efcf66ff341": "Öppna i Cloud",
+  "5944d545b9f6c132": ["Körs i molnet: ", ["target"]],
+  "432067a560deef77": "Körs i molnet",
+  "be5d1a77f71f22ab": "Lokal terminal",
+  "219bae80d1203dab": "Körs i den lokala utcheckningen på den här maskinen, inte i fjärrsandlådan i molnet.",
+  "f82d60f3c482f900": "Lokal utcheckning",
+  "d8c4b300d5a5924e": "Visar filer på den här maskinen, inte i fjärrsandlådan i molnet."
 }

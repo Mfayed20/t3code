@@ -8520,7 +8520,6 @@
   "a63790d180d14271": "Regenerate title",
   "9d28d58651b90271": "Mark unread",
   "37217296b2d03faf": "Move to project…",
-  "73b1134b02efda15": "Continue on another machine…",
   "be9c6f9e4e9bd781": "Turn into project",
   "662e3aee2fab6995": "Auto-settle behavior",
   "b342eb56e62beedd": "Follow settings",
@@ -23561,5 +23560,16 @@
   "a98a624fab274d17": "Commit & push before moving",
   "12efb93ab337e1fd": "Push commits before moving",
   "70a07a47c56adf02": ["Updated branch ", ["branch"], " on remote."],
-  "ea2390620b50dd4f": "Updated remote repository."
+  "ea2390620b50dd4f": "Updated remote repository.",
+  "e9b0ae6629a0dbfc": "Could not open the thread in a new tab",
+  "357b5ac7b6861f0e": "Continue on Cloud or another machine…",
+  "cef6d7e09186e51c": "Pull thread to local…",
+  "3c6a7abbac31e16a": "Move thread to Cloud…",
+  "ee5b6efcf66ff341": "Open in Cloud",
+  "5944d545b9f6c132": ["Running in Cloud: ", ["target"]],
+  "432067a560deef77": "Running in Cloud",
+  "be5d1a77f71f22ab": "Local terminal",
+  "219bae80d1203dab": "Running in the local checkout on this machine, not the remote Cloud sandbox.",
+  "f82d60f3c482f900": "Local checkout",
+  "d8c4b300d5a5924e": "Showing files on this machine, not the remote Cloud sandbox."
 }

@@ -8670,7 +8670,6 @@
   "a63790d180d14271": "Regenerar título",
   "9d28d58651b90271": "Marcar como no leído",
   "37217296b2d03faf": "Mover a un proyecto…",
-  "73b1134b02efda15": "Continuar en otra máquina…",
   "be9c6f9e4e9bd781": "Convertir en proyecto",
   "662e3aee2fab6995": "Resolución automática",
   "b342eb56e62beedd": "Según los ajustes",
@@ -23873,5 +23872,16 @@
   "a98a624fab274d17": "Hacer commit y push antes de mover",
   "12efb93ab337e1fd": "Hacer push de commits antes de mover",
   "70a07a47c56adf02": ["Rama ", ["branch"], " actualizada en el remoto."],
-  "ea2390620b50dd4f": "Repositorio remoto actualizado."
+  "ea2390620b50dd4f": "Repositorio remoto actualizado.",
+  "e9b0ae6629a0dbfc": "No se pudo abrir el hilo en una pestaña nueva",
+  "357b5ac7b6861f0e": "Continuar en la nube o en otra máquina…",
+  "cef6d7e09186e51c": "Traer hilo a local…",
+  "3c6a7abbac31e16a": "Mover hilo a la nube…",
+  "ee5b6efcf66ff341": "Abrir en la nube",
+  "5944d545b9f6c132": ["Ejecutándose en la nube: ", ["target"]],
+  "432067a560deef77": "Ejecutándose en la nube",
+  "be5d1a77f71f22ab": "Terminal local",
+  "219bae80d1203dab": "Se ejecuta en el checkout local de esta máquina, no en el entorno aislado remoto de Cloud.",
+  "f82d60f3c482f900": "Checkout local",
+  "d8c4b300d5a5924e": "Muestra archivos de esta máquina, no del entorno aislado remoto de Cloud."
 }
