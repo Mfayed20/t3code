@@ -1040,3 +1040,171 @@ it.effect("a project read reports the automatic pull that Settings applies", () 
     }),
   ),
 );
+
+it.effect(
+  "t3_thread_import supports direct Fleet-to-Cloud over unfenced full-access links and enforces link fencing and cloud capability checks",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const cloudProvider: ServerProvider = {
+          instanceId: ProviderInstanceId.make("claude-cloud"),
+          driver: ProviderDriverKind.make("claudeAgent"),
+          enabled: true,
+          installed: true,
+          status: "ready",
+          version: "1.0.0",
+          auth: { status: "authenticated" },
+          checkedAt: "2026-01-01T00:00:00Z",
+          models: [
+            {
+              slug: "claude-sonnet-4-5",
+              name: "Claude Sonnet 4.5",
+              isCustom: false,
+              capabilities: null,
+            },
+          ],
+          slashCommands: [],
+          skills: [],
+          cloudCapabilities: {
+            supported: true,
+            executionMode: "native_cloud",
+            environmentIdKind: "environment_id",
+            supportsDefaultEnvironment: true,
+            supportsCancel: true,
+            supportsLiveSessionUrl: true,
+            requiresExplicitEnvironment: false,
+          },
+        };
+        const localOnlyProvider: ServerProvider = {
+          instanceId: ProviderInstanceId.make("local-only"),
+          driver: ProviderDriverKind.make("codex"),
+          enabled: true,
+          installed: true,
+          status: "ready",
+          version: "1.0.0",
+          auth: { status: "authenticated" },
+          checkedAt: "2026-01-01T00:00:00Z",
+          models: [],
+          slashCommands: [],
+          skills: [],
+        };
+
+        const recordedImports: Array<
+          Parameters<ThreadImportService.ThreadImportService["Service"]["importThread"]>[0]
+        > = [];
+        const fullAccessHarness = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched: [],
+          linked: true,
+          providers: [cloudProvider, localOnlyProvider],
+          importThread: (input) => {
+            recordedImports.push(input);
+            return Effect.succeed({
+              threadId: ThreadId.make("thread:import:cloud-1"),
+              projectId: input.projectId,
+              created: true,
+              runId: null,
+            });
+          },
+        });
+
+        const ok = yield* fullAccessHarness.call("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("peer-mac"),
+            threadId: ThreadId.make("thread:peer-src"),
+            handoffId: "handoff-cloud-1",
+          },
+          projectId: fullAccessHarness.projectId,
+          title: "Direct to Claude Cloud",
+          modelSelection: {
+            instanceId: cloudProvider.instanceId,
+            model: "claude-sonnet-4-5",
+          },
+          branch: "feat/remote-work",
+          cloudExecution: { environmentId: "env_claude_1", label: "Claude Repo" },
+          cloudHandoffOrigin: {
+            sourceThreadId: ThreadId.make("thread:peer-src"),
+            skippedLocalGitSync: true,
+            sourceBranch: "feat/remote-work",
+          },
+          messages: [],
+        });
+        expect(ok.at(-1)?.result).toMatchObject({
+          created: true,
+          projectId: fullAccessHarness.projectId,
+        });
+        expect(recordedImports).toHaveLength(1);
+        expect(recordedImports[0]?.cloudExecution).toEqual({
+          environmentId: "env_claude_1",
+          label: "Claude Repo",
+        });
+        expect(recordedImports[0]?.branch).toBe("feat/remote-work");
+        expect(recordedImports[0]?.runtimeMode).toBe("full-access");
+        expect(recordedImports[0]?.cloudHandoffOrigin).toMatchObject({
+          sourceThreadId: ThreadId.make("thread:peer-src"),
+          skippedLocalGitSync: true,
+        });
+
+        // Non-cloud provider instance is refused.
+        const unsupported = yield* fullAccessHarness.call("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("peer-mac"),
+            threadId: ThreadId.make("thread:peer-src-2"),
+            handoffId: "handoff-cloud-2",
+          },
+          projectId: fullAccessHarness.projectId,
+          title: "Unsupported Cloud",
+          modelSelection: {
+            instanceId: localOnlyProvider.instanceId,
+            model: "gpt-5",
+          },
+          cloudExecution: {},
+          messages: [],
+        });
+        expect(unsupported.at(-1)?.result).toMatchObject({ code: "capability_denied" });
+
+        // Combining cloudExecution with pullCloudBranch is refused.
+        const conflict = yield* fullAccessHarness.call("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("peer-mac"),
+            threadId: ThreadId.make("thread:peer-src-3"),
+            handoffId: "handoff-cloud-3",
+          },
+          projectId: fullAccessHarness.projectId,
+          title: "Conflict",
+          modelSelection: {
+            instanceId: cloudProvider.instanceId,
+            model: "claude-sonnet-4-5",
+          },
+          cloudExecution: {},
+          pullCloudBranch: true,
+          messages: [],
+        });
+        expect(conflict.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+
+        // Fenced link below full-access cannot import directly into Cloud execution.
+        const fencedHarness = yield* clientLaunchHarness({
+          runtimeModeCeiling: "approval-required",
+          launched: [],
+          linked: true,
+          providers: [cloudProvider],
+        });
+        const fencedRefused = yield* fencedHarness.call("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("peer-mac"),
+            threadId: ThreadId.make("thread:peer-fenced"),
+            handoffId: "handoff-cloud-fenced",
+          },
+          projectId: fencedHarness.projectId,
+          title: "Fenced Cloud",
+          modelSelection: {
+            instanceId: cloudProvider.instanceId,
+            model: "claude-sonnet-4-5",
+          },
+          cloudExecution: {},
+          messages: [],
+        });
+        expect(fencedRefused.at(-1)?.result).toMatchObject({ code: "capability_denied" });
+      }),
+    ),
+);

@@ -5,6 +5,7 @@ import {
   linkOriginIsFenced,
   MessageId,
   type ModelSelection,
+  normalizeThreadCloudExecution,
   ThreadId,
   OrchestratorMcpFailure,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
@@ -21,12 +22,17 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import { runOutcome } from "../../../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
+import {
+  providerSupportsCloud,
+  pullCloudBranchIntoLocalWorktree,
+} from "../../../peer/handoff/ThreadHandoffCloud.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
@@ -784,6 +790,39 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             code: "invalid_request",
             message: "A bundle lands in a new worktree; omit worktreePath.",
           });
+        const mcpFail = (code: "invalid_request" | "capability_denied", message: string) =>
+          new OrchestratorMcpFailure({ code, message });
+        const requestedCloudExecution =
+          input.cloudExecution === undefined
+            ? undefined
+            : normalizeThreadCloudExecution(input.cloudExecution);
+        if (
+          requestedCloudExecution !== undefined &&
+          (input.bundle !== undefined ||
+            input.worktreePath !== undefined ||
+            input.pullCloudBranch === true)
+        ) {
+          return yield* mcpFail(
+            "invalid_request",
+            "Cloud imports cannot include a local worktree, Git bundle, or pullCloudBranch.",
+          );
+        }
+        if (
+          input.pullCloudBranch === true &&
+          (input.bundle !== undefined || input.worktreePath !== undefined)
+        ) {
+          return yield* mcpFail(
+            "invalid_request",
+            "pullCloudBranch cannot be combined with a Git bundle or worktreePath.",
+          );
+        }
+        const fenced = linkOrigin !== undefined && linkOriginIsFenced(linkOrigin);
+        if (requestedCloudExecution !== undefined && (fenced || runtimeMode !== "full-access")) {
+          return yield* mcpFail(
+            "capability_denied",
+            "Importing directly into Cloud execution requires an unfenced full-access link.",
+          );
+        }
         const worktreePath =
           input.worktreePath === undefined
             ? undefined
@@ -795,13 +834,32 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const workspaceSnapshot = providers
           .find((candidate) => candidate.instanceId === instanceId)
           ?.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
-        if (runtimeMode !== "full-access" && options?.length && workspaceSnapshot === undefined) {
+        if (
+          requestedCloudExecution === undefined &&
+          runtimeMode !== "full-access" &&
+          options?.length &&
+          workspaceSnapshot === undefined
+        ) {
           const scanCwd = yield* projects.workspaceScanDirectory(cwd);
           providers = yield* registry.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd });
         }
         const provider = OrchestrationMcp.withWorkspaceModels(providers, cwd).find(
           (candidate) => candidate.instanceId === instanceId,
         );
+        if (requestedCloudExecution !== undefined) {
+          if (provider === undefined || !provider.enabled) {
+            return yield* mcpFail(
+              "capability_denied",
+              "The target Cloud provider instance is unavailable or disabled.",
+            );
+          }
+          if (!providerSupportsCloud(provider)) {
+            return yield* mcpFail(
+              "capability_denied",
+              "The target provider instance does not support Cloud execution.",
+            );
+          }
+        }
         yield* refuseAgentModePick({
           callerRuntimeMode: runtimeMode,
           picked: input.modelSelection.options,
@@ -809,33 +867,71 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           held: undefined,
         });
         // A mode this provider does not offer steps down, so the thread shows what it runs in.
-        const offeredMode = yield* resolveRuntimeMode(runtimeMode, undefined, {
-          modelSelection: input.modelSelection,
-          supportedRuntimeModes: provider?.supportedRuntimeModes,
-        });
+        const offeredMode =
+          requestedCloudExecution !== undefined
+            ? ("full-access" as const)
+            : yield* resolveRuntimeMode(runtimeMode, undefined, {
+                modelSelection: input.modelSelection,
+                supportedRuntimeModes: provider?.supportedRuntimeModes,
+              });
         const imports = yield* ThreadImportService.ThreadImportService;
         const bundle = input.bundle;
+        const gitWorkflow = Option.getOrUndefined(
+          yield* Effect.serviceOption(GitWorkflowService.GitWorkflowService),
+        );
+        const pulledCloudBranch =
+          requestedCloudExecution === undefined &&
+          bundle === undefined &&
+          worktreePath === undefined &&
+          input.pullCloudBranch === true &&
+          input.branch !== undefined
+            ? yield* pullCloudBranchIntoLocalWorktree({
+                gitWorkflow,
+                repoRoot: project.workspaceRoot,
+                cloudBranch: input.branch,
+                handoffId: input.source.handoffId,
+              })
+            : undefined;
+        const baseWorkspace =
+          pulledCloudBranch?.pulled === true
+            ? () => Effect.succeed(pulledCloudBranch.workspace)
+            : scratch;
         const workspace =
           bundle === undefined
-            ? scratch
+            ? baseWorkspace
             : () =>
                 handoffs.applyBundle({
                   projectId,
                   repoRoot: project.workspaceRoot,
                   handoffId: input.source.handoffId,
-                  fenced: linkOrigin !== undefined && linkOriginIsFenced(linkOrigin),
+                  fenced,
                   bundle,
                   subagentBranches: input.subagentBranches,
                   uploadOwner,
                 });
         // A moved thread keeps its group only where Thread groups is on.
-        const { group, ...moved } = input;
+        const {
+          group,
+          cloudExecution: _rawCloudExecution,
+          pullCloudBranch: _pullCloudBranch,
+          ...moved
+        } = input;
+        const continuationPrompt =
+          moved.continuationPrompt !== undefined &&
+          pulledCloudBranch !== undefined &&
+          !pulledCloudBranch.pulled
+            ? `${moved.continuationPrompt}\n\n${pulledCloudBranch.notice}`.slice(0, 120_000)
+            : moved.continuationPrompt;
         return yield* imports
           .importThread({
             ...moved,
+            ...(continuationPrompt === undefined ? {} : { continuationPrompt }),
             projectId,
             ...(scope.threadGroups === true && group !== undefined ? { group } : {}),
             ...(worktreePath === undefined ? {} : { worktreePath }),
+            ...(requestedCloudExecution === undefined
+              ? {}
+              : { cloudExecution: requestedCloudExecution }),
             runtimeMode: offeredMode,
             interactionMode,
             linkOrigin,
